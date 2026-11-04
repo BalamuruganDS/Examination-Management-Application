@@ -1,17 +1,21 @@
+
 import os
-from flask import Flask, jsonify,request
+from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.security import generate_password_hash
+
 from extensions import db
 import models
-from werkzeug.security import generate_password_hash
 from routes.auth import auth_bp
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def create_app():
     app = Flask(__name__)
 
-    # Configure SQLite database path.
+    # Database configuration
     database_path = os.path.join(BASE_DIR, "examination.db")
 
     app.config["SQLALCHEMY_DATABASE_URI"] = (
@@ -19,12 +23,28 @@ def create_app():
     )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-    app.register_blueprint(auth_bp)
+    # Session configuration
+    app.config["SECRET_KEY"] = os.environ.get(
+        "SECRET_KEY", "emp-development-secret-key"
+    )
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_SECURE"] = False  # Local development
 
-
-    # Initialize extensions.
+    # Initialize extensions
     db.init_app(app)
-    CORS(app)
+
+    CORS(
+        app,
+        origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173"
+        ],
+        supports_credentials=True
+    )
+
+    # Register routes
+    app.register_blueprint(auth_bp)
 
     @app.route("/api/health", methods=["GET"])
     def health_check():
@@ -32,11 +52,9 @@ def create_app():
             "status": "success",
             "message": "Examination Management Portal API is running"
         }), 200
-    
-    
+
     @app.route("/api/init-db", methods=["POST"])
     def initialize_database():
-        """Create all registered database tables."""
         db.create_all()
 
         return jsonify({
@@ -46,7 +64,6 @@ def create_app():
 
     @app.route("/api/seed-roles", methods=["POST"])
     def seed_roles():
-        """Create the initial user roles."""
         role_names = ["Admin", "Examiner", "Student"]
 
         for role_name in role_names:
@@ -64,13 +81,13 @@ def create_app():
             "message": "User roles initialized successfully"
         }), 200
 
-
-
     @app.route("/api/setup-admin", methods=["POST"])
     def setup_admin():
-        name = request.json.get("name", "").strip()
-        email = request.json.get("email", "").strip().lower()
-        password = request.json.get("password", "")
+        data = request.get_json(silent=True) or {}
+
+        name = data.get("name", "").strip()
+        email = data.get("email", "").strip().lower()
+        password = data.get("password", "")
 
         if not name or not email or not password:
             return jsonify({
@@ -89,15 +106,23 @@ def create_app():
         if admin_role is None:
             return jsonify({
                 "status": "error",
-                "message": "Roles not found. Initialize the roles first."
+                "message": "Initialize roles first"
             }), 400
 
-        existing_user = models.User.query.filter_by(email=email).first()
+        existing_admin = models.User.query.filter_by(
+            role_id=admin_role.id
+        ).first()
 
-        if existing_user:
+        if existing_admin:
             return jsonify({
                 "status": "error",
-                "message": "A user with this email already exists"
+                "message": "An administrator already exists"
+            }), 409
+
+        if models.User.query.filter_by(email=email).first():
+            return jsonify({
+                "status": "error",
+                "message": "This email already exists"
             }), 409
 
         admin = models.User(
@@ -115,9 +140,9 @@ def create_app():
             "message": "Administrator account created successfully"
         }), 201
 
-
-    
     return app
+
+
 app = create_app()
 
 

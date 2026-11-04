@@ -1,0 +1,61 @@
+/* ===== COLORS ===== */
+
+:root {
+    --primary: #72383D;
+    --secondary: #322D29;
+
+    --success: #198754;
+    --danger: #DC3545;
+    --warning: #FFC107;
+
+    --background: #EFE9E1;
+    --white: #FFFFFF;
+    --border: #D1C7BD;
+}
+
+/* ===== GENERAL ===== */
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--secondary);
+    font-family: Arial, sans-serif;
+}
+
+/* ===== BUTTONS ===== */
+
+.btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.btn-primary:hover {
+    background: #5A2C30;
+    border-color: #5A2C30;
+}
+
+/* ===== CARDS ===== */
+
+.card {
+    background: var(--white);
+    border: 1px solid var(--border);
+}
+
+/* ===== INPUTS ===== */
+
+.form-control,
+.form-select {
+    border-color: var(--border);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 0.2rem rgba(114, 56, 61, 0.15);
+}
+
+/* ===== LINKS ===== */
+
+a {
+    color: var(--primary);
+}
