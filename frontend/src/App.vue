@@ -15,26 +15,38 @@
     @show-login="currentPage = 'login'"
   />
 
-  <div v-else class="container mt-5">
-    <h2>Welcome, {{ currentUser.name }}</h2>
-    <h4>{{ currentUser.role }} Dashboard</h4>
+  <AdminDashboard
+  v-if="currentPage === 'admin'"
+  :user="currentUser"
+  @logout="logout"
+/>
 
-    <button class="btn btn-danger mt-3" @click="logout">
-      Logout
-    </button>
-  </div>
+<div v-else-if="currentPage === 'examiner'">
+  Examiner Dashboard Coming Soon
+  <button class="btn btn-danger" @click="logout">
+    Logout
+  </button>
+</div>
+
+<div v-else-if="currentPage === 'student'">
+  Student Dashboard Coming Soon
+  <button class="btn btn-danger" @click="logout">
+    Logout
+  </button>
+</div>
 </template>
 
 <script>
 import Login from "./components/Login.vue";
 import Register from "./components/Register.vue";
-
+import AdminDashboard from "./views/AdminDashboard.vue";
 export default {
   name: "App",
 
   components: {
     Login,
-    Register
+    Register,
+    AdminDashboard
   },
 
   data() {

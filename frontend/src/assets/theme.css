@@ -1,3 +1,5 @@
+
+
 /* ===== COLORS ===== */
 
 :root {
@@ -59,3 +61,16 @@ body {
 a {
     color: var(--primary);
 }
+
+/* Pressed state */
+.btn-primary:active,
+.btn-primary.active {
+    background-color: #482327 !important;
+    border-color: #482327 !important;
+    color: var(--white) !important;
+    transform: scale(0.98);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+}
+
+
+
