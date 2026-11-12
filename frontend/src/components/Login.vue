@@ -13,10 +13,26 @@
         </div>
 
         <div class="mb-3">
-          <label for="password" class="form-label">Password</label>
-          <input id="password" v-model="password" type="password" class="form-control" placeholder="Enter your password"
-            required />
-        </div>
+    <label class="form-label">Password</label>
+
+    <div class="input-group">
+        <input
+            :type="showPassword ? 'text' : 'password'"
+            class="form-control"
+            v-model="password"
+            placeholder="Enter your password"
+            required
+        >
+
+        <button
+            type="button"
+            class="btn btn-outline-secondary"
+            @click="showPassword = !showPassword"
+        >
+            <i :class="showPassword ? 'bi bi-eye-slash' : 'bi bi-eye'"></i>
+        </button>
+    </div>
+</div>
 
         <p v-if="errorMessage" class="text-danger">
           {{ errorMessage }}
@@ -48,7 +64,8 @@ export default {
       email: "",
       password: "",
       errorMessage: "",
-      loading: false
+      loading: false,
+      showPassword: false
     };
   },
 
@@ -60,7 +77,6 @@ export default {
       try {
         const response = await fetch("http://localhost:5000/api/login", {
           method: "POST",
-          credentials: "include",
           headers: {
             "Content-Type": "application/json"
           },
@@ -77,7 +93,10 @@ export default {
           return;
         }
 
-        this.$emit("login-success", data.user);
+        this.$emit("login-success", {
+          user: data.user,
+          access_token: data.access_token
+        });
       } catch (error) {
         this.errorMessage = "Unable to connect to the server.";
       } finally {

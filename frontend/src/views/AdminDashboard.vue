@@ -293,6 +293,260 @@
 
 
             <!-- Other Sections -->
+
+
+            <!-- Examiner Management -->
+            <section v-else-if="activeSection === 'examiners'">
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5>Examiner Management</h5>
+
+                    <button class="btn btn-primary" @click="showAddExaminerModal = true">
+                        + Add Examiner
+                    </button>
+                </div>
+
+                <div class="content-card">
+
+                    <p v-if="loadingExaminers">Loading examiners...</p>
+
+                    <p v-else-if="examinerError" class="text-danger">
+                        {{ examinerError }}
+                    </p>
+
+                    <div v-else class="table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Email</th>
+                                    <th>Department</th>
+                                    <th>Contact</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr v-for="examiner in examiners" :key="examiner.id">
+
+                                    <td>{{ examiner.name }}</td>
+                                    <td>{{ examiner.email }}</td>
+                                    <td>{{ examiner.department }}</td>
+                                    <td>{{ examiner.contact_details || "-" }}</td>
+
+                                    <td>
+                                        <span class="badge" :class="examiner.is_active ? 'bg-success' : 'bg-secondary'">
+                                            {{ examiner.is_active ? "Active" : "Inactive" }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex gap-2">
+
+                                            <button class="btn btn-sm btn-primary" @click="viewExaminer(examiner.id)">
+                                                View
+                                            </button>
+
+                                            <button class="btn btn-sm btn-primary" @click="deleteExaminer(examiner)">
+                                                Delete
+                                            </button>
+
+                                        </div>
+                                    </td>
+
+                                </tr>
+
+                                <tr v-if="examiners.length === 0">
+                                    <td colspan="6" class="text-center">
+                                        No examiners found.
+                                    </td>
+                                </tr>
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                </div>
+
+
+                <!-- View Examiner Modal -->
+                <div v-if="showViewExaminerModal">
+
+                    <div class="modal-backdrop show"></div>
+
+                    <div class="modal d-block" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+
+                                <div class="modal-header">
+                                    <h5 class="modal-title">Examiner Details</h5>
+                                    <button type="button" class="btn-close" @click="showViewExaminerModal = false">
+                                    </button>
+                                </div>
+
+                                <div class="modal-body">
+
+                                    <p v-if="loadingExaminerDetails">
+                                        Loading examiner details...
+                                    </p>
+
+                                    <p v-else-if="examinerDetailsError" class="text-danger">
+                                        {{ examinerDetailsError }}
+                                    </p>
+
+                                    <div v-else-if="selectedExaminer">
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Examiner Name</label>
+                                            <input class="form-control" :value="selectedExaminer.name" disabled>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Email</label>
+                                            <input class="form-control" :value="selectedExaminer.email" disabled>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Department</label>
+                                            <input class="form-control" :value="selectedExaminer.department" disabled>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Contact Details</label>
+                                            <input class="form-control" :value="selectedExaminer.contact_details || '-'"
+                                                disabled>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Account Status</label>
+                                            <select class="form-select" v-model="selectedExaminer.is_active">
+                                                <option :value="true">Active</option>
+                                                <option :value="false">Inactive</option>
+                                            </select>
+                                        </div>
+
+                                        <p v-if="statusUpdateError" class="text-danger">
+                                            {{ statusUpdateError }}
+                                        </p>
+
+                                    </div>
+                                </div>
+
+                                <div class="modal-footer">
+
+                                    <button class="btn btn-secondary" @click="showViewExaminerModal = false">
+                                        Close
+                                    </button>
+
+                                    <button class="btn btn-primary" @click="updateExaminerStatus"
+                                        :disabled="savingExaminerStatus || loadingExaminerDetails || !selectedExaminer">
+                                        {{ savingExaminerStatus ? "Saving..." : "Save Changes" }}
+                                    </button>
+
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+
+
+                <!-- Add Examiner Modal -->
+                <div v-if="showAddExaminerModal">
+
+                    <div class="modal-backdrop show"></div>
+
+                    <div class="modal d-block" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+
+                                <div class="modal-header">
+                                    <h5 class="modal-title">Add New Examiner</h5>
+                                    <button type="button" class="btn-close" @click="closeAddExaminerModal">
+                                    </button>
+                                </div>
+
+                                <form @submit.prevent="createExaminer">
+
+                                    <div class="modal-body">
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Name</label>
+                                            <input type="text" class="form-control" v-model.trim="newExaminer.name"
+                                                required>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Email</label>
+                                            <input type="email" class="form-control" v-model.trim="newExaminer.email"
+                                                required>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Password</label>
+
+                                            <div class="input-group">
+                                                <input :type="showExaminerPassword ? 'text' : 'password'"
+                                                    class="form-control" v-model="newExaminer.password" minlength="8"
+                                                    required>
+
+                                                <button type="button" class="btn btn-secondary"
+                                                    @click="showExaminerPassword = !showExaminerPassword">
+                                                    {{ showExaminerPassword ? "Hide" : "Show" }}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Department</label>
+                                            <input type="text" class="form-control"
+                                                v-model.trim="newExaminer.department" required>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <label class="form-label">Contact Details</label>
+                                            <input type="text" class="form-control"
+                                                v-model.trim="newExaminer.contact_details">
+                                        </div>
+
+                                        <p v-if="addExaminerError" class="text-danger">
+                                            {{ addExaminerError }}
+                                        </p>
+
+                                    </div>
+
+                                    <div class="modal-footer">
+
+                                        <button type="button" class="btn btn-secondary" @click="closeAddExaminerModal">
+                                            Cancel
+                                        </button>
+
+                                        <button type="submit" class="btn btn-primary" :disabled="savingExaminer">
+                                            {{ savingExaminer ? "Saving..." : "Save Examiner" }}
+                                        </button>
+
+                                    </div>
+
+                                </form>
+
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+
+
+
+            </section>
+
+
+
             <section v-else class="content-card">
                 <h5>{{ currentTitle }}</h5>
                 <p>This section will be developed next.</p>
@@ -311,6 +565,10 @@ export default {
     props: {
         user: {
             type: Object,
+            required: true
+        },
+        token: {
+            type: String,
             required: true
         }
     },
@@ -351,17 +609,54 @@ export default {
                 status: "Active"
             },
 
+
             // Sidebar menu
             menuItems: [
                 { id: "dashboard", label: "Dashboard" },
                 { id: "courses", label: "Courses" },
                 { id: "examiners", label: "Examiners" },
                 { id: "examinations", label: "Examinations" },
-                { id: "rubrics", label: "Rubrics" },
+
                 { id: "slots", label: "Slots & Bookings" },
                 { id: "results", label: "Results" },
+                { id: "annoncement", label: "Annoncement" },
                 { id: "reports", label: "Reports" }
-            ]
+            ],
+            // Examiner list
+            examiners: [],
+            loadingExaminers: false,
+            examinerError: "",
+
+
+            // Add Examiner
+            showAddExaminerModal: false,
+            savingExaminer: false,
+            addExaminerError: "",
+            showExaminerPassword: false,
+
+            // View Examiner
+            showViewExaminerModal: false,
+            loadingExaminerDetails: false,
+            examinerDetailsError: "",
+            selectedExaminer: null,
+
+            // Update Examiner Status
+            savingExaminerStatus: false,
+            statusUpdateError: "",
+
+            editExaminerData: {
+                id: null,
+                name: "",
+                email: "",
+                is_active: true
+            },
+            newExaminer: {
+                name: "",
+                email: "",
+                password: "",
+                contact_details: "",
+                department: ""
+            }
         };
     },
 
@@ -380,12 +675,14 @@ export default {
             if (newSection === "courses") {
                 this.fetchCourses();
             }
+            if (newSection === "examiners") {
+                this.fetchExaminers();
+            }
         }
     },
 
     methods: {
         async fetchCourses() {
-
             this.loadingCourses = true;
             this.courseError = "";
 
@@ -393,7 +690,10 @@ export default {
                 const response = await fetch(
                     "http://localhost:5000/api/admin/courses",
                     {
-                        credentials: "include"
+                        method: "GET",
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
                     }
                 );
 
@@ -406,12 +706,18 @@ export default {
                 this.courses = data.courses;
 
             } catch (error) {
+                console.error("Fetch courses error:", error);
                 this.courseError = error.message;
+
             } finally {
                 this.loadingCourses = false;
             }
+        },
 
-
+        authHeaders() {
+            return {
+                Authorization: `Bearer ${this.token}`
+            };
         },
 
         closeAddCourseModal() {
@@ -437,8 +743,8 @@ export default {
                     "http://localhost:5000/api/admin/courses",
                     {
                         method: "POST",
-                        credentials: "include",
                         headers: {
+                            ...this.authHeaders(),
                             "Content-Type": "application/json"
                         },
                         body: JSON.stringify(this.newCourse)
@@ -497,8 +803,8 @@ export default {
                     `http://localhost:5000/api/admin/courses/${this.editCourseData.id}`,
                     {
                         method: "PUT",
-                        credentials: "include",
                         headers: {
+                            ...this.authHeaders(),
                             "Content-Type": "application/json"
                         },
                         body: JSON.stringify(this.editCourseData)
@@ -541,7 +847,7 @@ export default {
                     `http://localhost:5000/api/admin/courses/${course.id}`,
                     {
                         method: "DELETE",
-                        credentials: "include"
+                        headers: this.authHeaders()
                     }
                 );
 
@@ -560,7 +866,208 @@ export default {
                 alert(error.message);
 
             }
-        }
+        },
+        async fetchExaminers() {
+            this.loadingExaminers = true;
+            this.examinerError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/examiners",
+                    {
+                        method: "GET",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to fetch examiners");
+                }
+
+                this.examiners = data.examiners;
+
+            } catch (error) {
+                console.error("Fetch examiners error:", error);
+                this.examinerError = error.message;
+
+            } finally {
+                this.loadingExaminers = false;
+            }
+        },
+        closeAddExaminerModal() {
+            this.showAddExaminerModal = false;
+            this.addExaminerError = "";
+            this.showExaminerPassword = false;
+            this.newExaminer = {
+                name: "",
+                email: "",
+                password: "",
+                contact_details: "",
+                department: ""
+            };
+        },
+
+        async createExaminer() {
+            this.savingExaminer = true;
+            this.addExaminerError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/examiners",
+                    {
+                        method: "POST",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(this.newExaminer)
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to create examiner");
+                }
+
+                this.closeAddExaminerModal();
+                await this.fetchExaminers();
+
+            } catch (error) {
+                this.addExaminerError = error.message;
+
+            } finally {
+                this.savingExaminer = false;
+            }
+        },
+        // async viewExaminer(examinerId) {
+        //     this.showViewExaminerModal = true;
+        //     this.loadingExaminerDetails = true;
+        //     this.examinerDetailsError = "";
+        //     this.selectedExaminer = null;
+
+        //     try {
+        //         const response = await fetch(
+        //             `http://localhost:5000/api/admin/examiners/${examinerId}`,
+        //             {
+        //                 method: "GET",
+        //                 headers: this.authHeaders()
+        //             }
+        //         );
+
+        //         const data = await response.json();
+
+        //         if (!response.ok) {
+        //             throw new Error(data.message || "Failed to load examiner");
+        //         }
+
+        //         this.selectedExaminer = data.examiner;
+
+        //     } catch (error) {
+        //         this.examinerDetailsError = error.message;
+
+        //     } finally {
+        //         this.loadingExaminerDetails = false;
+        //     }
+        // },
+        async viewExaminer(examinerId) {
+            this.showViewExaminerModal = true;
+            this.loadingExaminerDetails = true;
+            this.examinerDetailsError = "";
+            this.statusUpdateError = "";
+            this.selectedExaminer = null;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examiners/${examinerId}`,
+                    {
+                        method: "GET",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load examiner");
+                }
+
+                this.selectedExaminer = data.examiner;
+
+            } catch (error) {
+                this.examinerDetailsError = error.message;
+
+            } finally {
+                this.loadingExaminerDetails = false;
+            }
+        },
+
+        async updateExaminerStatus() {
+            this.savingExaminerStatus = true;
+            this.statusUpdateError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examiners/${this.selectedExaminer.id}/status`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            is_active: this.selectedExaminer.is_active
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to update status");
+                }
+
+                await this.fetchExaminers();
+
+                this.showViewExaminerModal = false;
+
+            } catch (error) {
+                this.statusUpdateError = error.message;
+
+            } finally {
+                this.savingExaminerStatus = false;
+            }
+        },
+        async deleteExaminer(examiner) {
+            const confirmed = confirm(
+                `Are you sure you want to delete ${examiner.name}?`
+            );
+
+            if (!confirmed) return;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examiners/${examiner.id}`,
+                    {
+                        method: "DELETE",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to delete examiner");
+                }
+
+                await this.fetchExaminers();
+
+            } catch (error) {
+                alert(error.message);
+            }
+        },
 
     }
 

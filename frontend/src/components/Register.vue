@@ -34,9 +34,16 @@
         </div>
 
         <div class="mb-3">
-          <label for="register-password" class="form-label">Password</label>
-          <input id="register-password" v-model="password" type="password" class="form-control"
-            placeholder="Minimum 8 characters" minlength="8" required />
+          <label class="form-label">Password</label>
+
+          <div class="input-group">
+            <input :type="showPassword ? 'text' : 'password'" class="form-control" v-model="password" minlength="8"
+              placeholder="Create a password" required>
+
+            <button type="button" class="btn btn-outline-secondary" @click="showPassword = !showPassword">
+              <i :class="showPassword ? 'bi bi-eye-slash' : 'bi bi-eye'"></i>
+            </button>
+          </div>
         </div>
 
         <p v-if="message" class="text-success">{{ message }}</p>
@@ -72,7 +79,8 @@ export default {
       password: "",
       message: "",
       errorMessage: "",
-      loading: false
+      loading: false,
+      showPassword: false
     };
   },
 
