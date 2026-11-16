@@ -9,39 +9,45 @@
 
   <AdminDashboard v-if="currentPage === 'admin'" :user="currentUser" :token="accessToken" @logout="logout" />
 
-  <div v-else-if="currentPage === 'examiner'">
-    Examiner Dashboard Coming Soon
-    <button class="btn btn-danger" @click="logout">
-      Logout
-    </button>
-  </div>
+  
 
-  <div v-else-if="currentPage === 'student'">
-    Student Dashboard Coming Soon
-    <button class="btn btn-danger" @click="logout">
-      Logout
-    </button>
-  </div>
+<ExaminerDashboard
+  v-else-if="currentPage === 'examiner'"
+  :user="currentUser"
+  :token="accessToken"
+  @logout="logout"
+/>
+
+  <StudentDashboard
+  v-else-if="currentPage === 'student'"
+  :user="currentUser"
+  :token="accessToken"
+  @logout="logout"
+/>
 </template>
 
 <script>
 import Login from "./components/Login.vue";
 import Register from "./components/Register.vue";
 import AdminDashboard from "./views/AdminDashboard.vue";
+import ExaminerDashboard from "./views/ExaminerDashboard.vue";
+import StudentDashboard from "./views/StudentDashboard.vue";
 export default {
   name: "App",
 
   components: {
     Login,
     Register,
-    AdminDashboard
+    AdminDashboard,
+     ExaminerDashboard,
+     StudentDashboard
   },
 
   data() {
     return {
       currentPage: "login",
       currentUser: null,
-      accessTocken: null,
+      accessToken: null,
       checkingSession: true
     };
   },

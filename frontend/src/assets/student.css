@@ -1,0 +1,399 @@
+
+/* ===== STUDENT DASHBOARD LAYOUT ===== */
+
+.student-layout {
+    display: flex;
+    min-height: 100vh;
+    background: var(--background);
+}
+
+
+/* ===== SIDEBAR ===== */
+
+.student-sidebar {
+    width: 250px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--secondary);
+    color: var(--white);
+}
+
+.student-brand {
+    padding: 25px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.student-brand h4 {
+    margin: 0;
+    color: var(--white);
+}
+
+.student-brand small {
+    color: var(--border);
+}
+
+.student-menu {
+    flex: 1;
+    padding: 20px 12px;
+}
+
+.student-menu p {
+    margin: 0 10px 12px;
+    color: var(--border);
+    font-size: 11px;
+}
+
+.student-menu button {
+    display: block;
+    width: 100%;
+    margin-bottom: 5px;
+    padding: 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--white);
+    text-align: left;
+    cursor: pointer;
+}
+
+.student-menu button:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.student-menu button.active {
+    background: var(--primary);
+}
+
+.student-logout {
+    margin: 15px;
+    padding: 10px;
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--white);
+}
+
+.student-logout:hover {
+    background: var(--danger);
+}
+
+
+/* ===== MAIN CONTENT ===== */
+
+.student-main {
+    flex: 1;
+    min-width: 0;
+    padding: 25px;
+}
+
+.student-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.student-header h3 {
+    margin-bottom: 5px;
+    color: var(--secondary);
+}
+
+.student-header p,
+.student-user small {
+    margin: 0;
+    color: #777;
+}
+
+.student-user {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+}
+
+
+/* ===== DASHBOARD CARDS ===== */
+
+.student-stat-card,
+.student-panel {
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--white);
+}
+
+.student-stat-card {
+    min-height: 120px;
+}
+
+.student-stat-card span {
+    display: block;
+    margin-bottom: 12px;
+    color: #777;
+}
+
+.student-stat-card strong {
+    color: var(--primary);
+    font-size: 30px;
+}
+
+.student-panel {
+    margin-bottom: 22px;
+}
+
+.student-panel h5 {
+    margin-bottom: 18px;
+    color: var(--secondary);
+}
+
+.student-section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 18px;
+}
+
+
+/* ===== TABLES ===== */
+
+.student-panel .table {
+    margin-bottom: 0;
+    color: var(--secondary);
+}
+
+.student-panel .table thead th {
+    background: #D1C7BD;
+    color: #322D29;
+    white-space: nowrap;
+    padding: 14px;
+}
+
+.student-panel .table tbody td {
+    padding: 14px;
+    vertical-align: middle;
+}
+
+.student-panel .table-hover tbody tr:hover {
+    background: #E9DDD2;
+}
+
+
+/* ===== PROFILE ===== */
+
+.student-profile-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.student-profile-details div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px;
+    border-radius: 6px;
+    background: #F1E8DF;
+}
+
+.student-profile-details span {
+    color: #777;
+    font-size: 12px;
+}
+
+.student-profile-details strong {
+    color: var(--secondary);
+    font-size: 14px;
+}
+
+
+/* ===== MODAL ===== */
+
+.student-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(50, 45, 41, 0.65);
+}
+
+.student-modal {
+    width: min(100%, 650px);
+    max-height: 90vh;
+    padding: 24px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--white);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.student-modal h5 {
+    color: var(--primary);
+}
+
+
+/* ===== INPUTS AND BUTTONS ===== */
+
+.student-main .form-control {
+    border-color: var(--border);
+}
+
+.student-main .form-control:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 0.2rem rgba(114, 56, 61, 0.15);
+}
+
+.student-main .btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.student-main .btn-primary:hover {
+    background: #5A2C30;
+    border-color: #5A2C30;
+}
+
+
+/* ===== EMPTY STATE ===== */
+
+.student-empty {
+    padding: 28px 12px;
+    color: #777;
+    text-align: center;
+}
+
+
+/* ===== RESPONSIVE ===== */
+
+@media (max-width: 768px) {
+    .student-layout {
+        flex-direction: column;
+    }
+
+    .student-sidebar {
+        width: 100%;
+    }
+
+    .student-menu {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        padding: 12px;
+    }
+
+    .student-menu p {
+        width: 100%;
+        margin-bottom: 5px;
+    }
+
+    .student-menu button {
+        width: auto;
+        margin: 0;
+        padding: 9px 11px;
+    }
+
+    .student-main {
+        padding: 15px;
+    }
+
+    .student-header {
+        align-items: flex-start;
+    }
+
+    .student-section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .student-profile-details {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* EXAMINATION INNER TABS */
+
+.student-exam-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+}
+
+.student-exam-tab {
+    padding: 9px 14px;
+    border: 1px solid #8b9299;
+    border-radius: 6px;
+    background: transparent;
+    color: #64748b;
+    font-size: 16px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.student-exam-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--white);
+}
+
+.student-exam-tab:not(.active):hover {
+    background: #E9DDD2;
+    color: var(--primary);
+}
+
+/* SEARCH AND FILTER */
+
+.student-exam-filter-controls {
+    display: flex;
+    gap: 10px;
+    width: min(100%, 600px);
+}
+
+.student-exam-filter-controls .form-control,
+.student-exam-filter-controls .form-select {
+    min-width: 0;
+    border-color: var(--border);
+}
+
+.student-exam-filter-controls .form-control {
+    flex: 1;
+}
+
+.student-exam-filter-controls .form-select {
+    flex: 0 0 210px;
+}
+
+/* BOOKING STATUS */
+
+.student-booking-status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 5px;
+    background: #F1E8DF;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+@media (max-width: 768px) {
+    .student-exam-filter-controls {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .student-exam-filter-controls .form-select {
+        flex-basis: auto;
+    }
+
+    .student-exam-tabs {
+        overflow-x: auto;
+    }
+}

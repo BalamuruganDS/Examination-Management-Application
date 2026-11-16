@@ -41,7 +41,7 @@
               placeholder="Create a password" required>
 
             <button type="button" class="btn btn-outline-secondary" @click="showPassword = !showPassword">
-              <i :class="showPassword ? 'bi bi-eye-slash' : 'bi bi-eye'"></i>
+              {{ showPassword ? "Hide" : "Show" }}
             </button>
           </div>
         </div>

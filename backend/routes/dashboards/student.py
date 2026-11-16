@@ -1,0 +1,740 @@
+from datetime import datetime, date
+
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt_identity
+from sqlalchemy import update, case, or_
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import joinedload
+from extensions import db
+from models import (
+    User,
+    StudentProfile,
+    Examination,
+    ExaminationSlot,
+    Booking,
+    BookingHistory,
+    Evaluation
+)
+from routes.decorators import role_required
+
+student_bp = Blueprint(
+    "student",
+    __name__,
+    url_prefix="/api/student"
+)
+
+
+def get_student_id():
+    return int(get_jwt_identity())
+def finalize_expired_bookings(student_id=None):
+    now = datetime.now()
+
+    query = Booking.query.join(ExaminationSlot).filter(
+        Booking.status == "Booked",
+        or_(
+            ExaminationSlot.date < now.date(),
+            (
+                (ExaminationSlot.date == now.date())
+                & (ExaminationSlot.end_time <= now.time())
+            )
+        )
+    )
+
+    if student_id is not None:
+        query = query.filter(Booking.student_id == student_id)
+
+    expired_bookings = query.all()
+
+    for booking in expired_bookings:
+        booking.status = "Absent"
+
+    if expired_bookings:
+        db.session.commit()
+
+def get_slot_data(slot):
+    examination = slot.examination
+
+    booked_count = max(
+        0,
+        slot.maximum_student_capacity - slot.available_seats
+    )
+
+    return {
+        "id": slot.id,
+        "examination_id": examination.id,
+        "examination_name": examination.examination_name,
+        "examination_type": examination.examination_type,
+        "course_name": examination.course.course_name,
+        "course_code": examination.course.course_code,
+        "date": slot.date.isoformat(),
+        "start_time": slot.start_time.strftime("%H:%M"),
+        "end_time": slot.end_time.strftime("%H:%M"),
+        "maximum_student_capacity": slot.maximum_student_capacity,
+        "booked_seats": booked_count,
+        "available_seats": max(0, slot.available_seats),
+        "status": (
+            "Full"
+            if slot.available_seats <= 0
+            else slot.status
+        )
+    }
+
+
+def get_booking_data(booking):
+    slot = booking.slot
+    examination = slot.examination
+    evaluation = booking.evaluation
+
+    is_published = (
+        evaluation is not None
+        and evaluation.status == "Published"
+    )
+
+    return {
+        "id": booking.id,
+        "examination_id": examination.id,
+        "examination_name": examination.examination_name,
+        "course_name": examination.course.course_name,
+        "slot_id": slot.id,
+        "date": slot.date.isoformat(),
+        "start_time": slot.start_time.strftime("%H:%M"),
+        "end_time": slot.end_time.strftime("%H:%M"),
+        "booking_date": booking.booking_date.isoformat(),
+        "slot_booking_end": slot.examination.slot_booking_end.isoformat(),
+        "booking_status": booking.status,
+
+        "evaluation_status": (
+    "Absent"
+    if booking.status == "Absent"
+    else evaluation.status if evaluation else "Pending"
+),      
+
+       "total_marks": (
+    evaluation.total_marks
+    if is_published and booking.status != "Absent"
+    else None
+),
+
+        "maximum_marks": (
+            examination.maximum_marks if is_published else None
+        ),
+
+        "remarks": (
+            evaluation.remarks if is_published else None
+        )
+    }
+
+
+
+@student_bp.route("/dashboard", methods=["GET"])
+@role_required("Student")
+def dashboard():
+    student_id = get_student_id()
+    now = datetime.now()
+    today = date.today()
+    finalize_expired_bookings(student_id)
+    student = db.session.get(User, student_id)
+
+    # Load bookings and related data efficiently.
+    bookings = (
+        Booking.query
+        .options(
+            joinedload(Booking.slot)
+            .joinedload(ExaminationSlot.examination)
+            .joinedload(Examination.course),
+
+            joinedload(Booking.slot)
+            .joinedload(ExaminationSlot.examination)
+            .joinedload(Examination.schedule),
+
+            joinedload(Booking.evaluation)
+        )
+        .filter_by(student_id=student_id)
+        .order_by(Booking.booking_date.desc())
+        .all()
+    )
+
+    booking_data = [
+        get_booking_data(booking)
+        for booking in bookings
+    ]
+
+    # Find examinations already booked by this student.
+    booked_exam_ids = {
+        booking.slot.examination_id
+        for booking in bookings
+        if booking.status == "Booked"
+    }
+
+    # Fetch only slots that can currently be booked.
+    slots = (
+        ExaminationSlot.query
+        .join(Examination)
+        .options(
+            joinedload(ExaminationSlot.examination)
+            .joinedload(Examination.course)
+        )
+        .filter(
+            Examination.examination_status.in_([
+                "Slot Creation",
+                "Booking Open"
+            ]),
+            Examination.slot_booking_start <= now,
+            Examination.slot_booking_end >= now,
+            ExaminationSlot.date >= today,
+            ExaminationSlot.status.notin_([
+                "Cancelled",
+                "Completed",
+                "Deleted"
+            ]),
+            ExaminationSlot.available_seats > 0
+        )
+        .order_by(
+            ExaminationSlot.date.asc(),
+            ExaminationSlot.start_time.asc()
+        )
+        .all()
+    )
+
+    available_slots = []
+    available_exam_map = {}
+
+    for slot in slots:
+
+        slot_start = datetime.combine(
+            slot.date,
+            slot.start_time
+        )
+
+        if slot_start <= now:
+            continue
+
+        examination = slot.examination
+
+        # Hide examinations already booked by this student.
+        if examination.id in booked_exam_ids:
+            continue
+
+        available_slots.append(get_slot_data(slot))
+
+        if examination.id not in available_exam_map:
+
+            schedule = examination.schedule
+
+            available_exam_map[examination.id] = {
+                "id": examination.id,
+                "examination_name": examination.examination_name,
+                "examination_type": examination.examination_type,
+                "course_name": examination.course.course_name,
+                "course_code": examination.course.course_code,
+                "examination_date": (
+                    schedule.examination_date.isoformat()
+                    if schedule else None
+                ),
+                "duration": examination.duration,
+                "maximum_marks": examination.maximum_marks,
+                "examination_status": examination.examination_status,
+                "slot_booking_start": examination.slot_booking_start.isoformat(),
+                "slot_booking_end": examination.slot_booking_end.isoformat(),
+                "booking_open": True,
+                "available_slot_count": 0
+            }
+
+        available_exam_map[
+            examination.id
+        ]["available_slot_count"] += 1
+
+    # Upcoming examinations: active bookings whose slot has not ended.
+    upcoming_examinations = []
+
+    for booking in bookings:
+
+        if booking.status != "Booked":
+            continue
+
+        slot = booking.slot
+
+        slot_end = datetime.combine(
+            slot.date,
+            slot.end_time
+        )
+
+        if slot_end > now:
+            upcoming_examinations.append(
+                get_booking_data(booking)
+            )
+
+    # Booking history.
+    history = (
+        BookingHistory.query
+        .filter_by(student_id=student_id)
+        .order_by(BookingHistory.changed_at.desc())
+        .all()
+    )
+
+    # Active examination slots for Exam Place.
+    exam_place = []
+
+    for booking in bookings:
+        if booking.status != "Booked":
+            continue
+
+        slot = booking.slot
+
+        slot_start = datetime.combine(
+            slot.date,
+            slot.start_time
+        )
+
+        slot_end = datetime.combine(
+            slot.date,
+            slot.end_time
+        )
+
+        if slot_start <= now < slot_end:
+            item = get_booking_data(booking)
+            item["meeting_link"] = slot.meeting_link
+            exam_place.append(item)
+
+
+
+    
+    history_data = [
+        {
+            "id": item.id,
+            "booking_id": item.booking_id,
+            "action": item.action,
+            "changed_at": item.changed_at.isoformat()
+        }
+        for item in history
+    ]
+
+    return jsonify({
+        "status": "success",
+
+        "profile": {
+            "id": student.id,
+            "name": student.name,
+            "email": student.email,
+            "roll_number": (
+                student.student_profile.roll_number
+                if student.student_profile else ""
+            ),
+            "department": (
+                student.student_profile.department
+                if student.student_profile else ""
+            )
+        },
+
+        "available_examinations": list(
+            available_exam_map.values()
+        ),
+
+        "available_slots": available_slots,
+
+        "upcoming_examinations": upcoming_examinations,
+
+        "bookings": booking_data,
+
+        "exam_place": exam_place,
+
+        "history": history_data
+
+    }), 200
+
+
+
+# POST - Book an examination slot
+@student_bp.route("/bookings", methods=["POST"])
+@role_required("Student")
+def book_slot():
+
+    student_id = int(get_jwt_identity())
+
+    data = request.get_json(silent=True) or {}
+
+    # Validate slot ID
+    try:
+        slot_id = int(data.get("slot_id"))
+    except (TypeError, ValueError):
+        return jsonify({
+            "status": "error",
+            "message": "A valid slot ID is required"
+        }), 400
+
+    slot = db.session.get(ExaminationSlot, slot_id)
+
+    if not slot:
+        return jsonify({
+            "status": "error",
+            "message": "Examination slot not found"
+        }), 404
+
+    examination = slot.examination
+
+    # Examination must be open for booking
+    # if examination.examination_status != "Booking Open":
+    if examination.examination_status not in ["Slot Creation","Booking Open"]:
+        return jsonify({
+            "status": "error",
+            "message": "This examination is not open for booking"
+        }), 409
+
+    # Check Admin-configured booking period
+    now = datetime.now()
+
+    if not (
+        examination.slot_booking_start
+        <= now
+        <= examination.slot_booking_end
+    ):
+        return jsonify({
+            "status": "error",
+            "message": "Booking is not currently open for this examination"
+        }), 409
+
+    # Do not allow booking past examination dates
+    if slot.date < date.today():
+        return jsonify({
+            "status": "error",
+            "message": "This examination slot has already passed"
+        }), 409
+
+    # Do not allow booking a slot that has already started
+    slot_start = datetime.combine(
+        slot.date,
+        slot.start_time
+    )
+
+    if slot_start <= now:
+        return jsonify({
+            "status": "error",
+            "message": "Booking is closed because this slot has already started"
+        }), 409
+
+
+    # Check slot status
+    if slot.status in ["Full","Cancelled","Completed","Deleted"]:
+        return jsonify({
+            "status": "error",
+            "message": "This slot is not available"
+        }), 409
+
+    # Prevent one student from booking multiple slots
+    # for the same examination
+    existing_booking = Booking.query.join(
+        ExaminationSlot
+    ).filter(
+        Booking.student_id == student_id,
+        ExaminationSlot.examination_id == examination.id,
+        Booking.status == "Booked"
+    ).first()
+
+    if existing_booking:
+        return jsonify({
+            "status": "error",
+            "message": "You have already booked this examination"
+        }), 409
+
+    try:
+        # Atomically reserve one seat.
+        # This prevents two requests from taking the last seat.
+        result = db.session.execute(
+            update(ExaminationSlot)
+            .where(
+                ExaminationSlot.id == slot_id,
+                ExaminationSlot.available_seats > 0,
+                ExaminationSlot.status == "Available"
+            )
+            .values(
+                available_seats=ExaminationSlot.available_seats - 1,
+                status=case(
+                    (
+                        ExaminationSlot.available_seats == 1,
+                        "Full"
+                    ),
+                    else_="Available"
+                )
+            )
+        )
+
+        if result.rowcount != 1:
+            db.session.rollback()
+
+            return jsonify({
+                "status": "error",
+                "message": "This slot is full or no longer available"
+            }), 409
+
+        # Create booking
+        booking = Booking(
+            student_id=student_id,
+            slot_id=slot_id,
+            status="Booked"
+        )
+
+        db.session.add(booking)
+        db.session.flush()
+
+        # Record booking history
+        history = BookingHistory(
+            booking_id=booking.id,
+            student_id=student_id,
+            old_slot_id=None,
+            new_slot_id=slot_id,
+            action="Booking Created",
+            changed_by=student_id
+        )
+
+        db.session.add(history)
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Examination slot booked successfully",
+            "booking": {
+                "id": booking.id,
+                "examination_id": examination.id,
+                "examination_name": examination.examination_name,
+                "slot_id": slot.id,
+                "date": slot.date.isoformat(),
+                "start_time": slot.start_time.strftime("%H:%M"),
+                "end_time": slot.end_time.strftime("%H:%M"),
+                "status": booking.status
+            }
+        }), 201
+
+    except IntegrityError:
+        db.session.rollback()
+
+        return jsonify({
+            "status": "error",
+            "message": "Booking could not be completed because of a database conflict"
+        }), 409
+
+    except OperationalError:
+        db.session.rollback()
+
+        return jsonify({
+            "status": "error",
+            "message": "The slot is being booked by another request. Please try again."
+        }), 409
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+# PUT - Cancel the logged-in student's booking
+@student_bp.route("/bookings/<int:booking_id>/cancel", methods=["PUT"])
+@role_required("Student")
+def cancel_booking(booking_id):
+    student_id = get_student_id()
+
+    booking = db.session.get(Booking, booking_id)
+
+    if not booking:
+        return jsonify({
+            "status": "error",
+            "message": "Booking not found"
+        }), 404
+
+    # Students can only cancel their own bookings.
+    if booking.student_id != student_id:
+        return jsonify({
+            "status": "error",
+            "message": "You are not allowed to cancel this booking"
+        }), 403
+
+    if booking.status != "Booked":
+        return jsonify({
+            "status": "error",
+            "message": "Only active bookings can be cancelled"
+        }), 409
+
+    if booking.evaluation:
+        return jsonify({
+            "status": "error",
+            "message": "An evaluated booking cannot be cancelled"
+        }), 409
+
+    slot = booking.slot
+
+    # Cancellation is allowed only before the examination starts.
+    examination_start = datetime.combine(
+        slot.date,
+        slot.start_time
+    )
+
+    if datetime.now() >= examination_start:
+        return jsonify({
+            "status": "error",
+            "message": "This booking can no longer be cancelled"
+        }), 409
+
+    try:
+        booking.status = "Cancelled"
+
+        db.session.add(BookingHistory(
+            booking_id=booking.id,
+            student_id=student_id,
+            old_slot_id=slot.id,
+            new_slot_id=None,
+            action="Booking Cancelled",
+            changed_by=student_id
+        ))
+
+        # Restore the available seat.
+        booked_count = Booking.query.filter_by(
+            slot_id=slot.id,
+            status="Booked"
+        ).count()
+
+        slot.available_seats = max(
+            0,
+            slot.maximum_student_capacity - booked_count
+        )
+
+        if slot.status not in ["Cancelled", "Completed"]:
+            slot.status = (
+                "Full"
+                if slot.available_seats == 0
+                else "Available"
+            )
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Booking cancelled successfully"
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+# POST - Mark attendance
+@student_bp.route("/bookings/<int:booking_id>/attendance", methods=["POST"])
+@role_required("Student")
+def mark_attendance(booking_id):
+    student_id = get_student_id()
+
+    booking = Booking.query.filter_by(
+        id=booking_id,
+        student_id=student_id
+    ).first()
+
+    if not booking:
+        return jsonify({
+            "status": "error",
+            "message": "Booking not found"
+        }), 404
+
+    if booking.status != "Booked":
+        return jsonify({
+            "status": "error",
+            "message": "This booking is not eligible for attendance"
+        }), 409
+
+    slot = booking.slot
+
+    if slot.status in ["Cancelled", "Deleted"]:
+        return jsonify({
+            "status": "error",
+            "message": "This examination slot is not active"
+        }), 409
+
+    now = datetime.now()
+
+    slot_start = datetime.combine(
+        slot.date,
+        slot.start_time
+    )
+
+    slot_end = datetime.combine(
+        slot.date,
+        slot.end_time
+    )
+
+    if now < slot_start:
+        return jsonify({
+            "status": "error",
+            "message": "Attendance can only be marked during the examination slot"
+        }), 409
+
+    if now >= slot_end:
+        booking.status = "Absent"
+        db.session.commit()
+
+        return jsonify({
+            "status": "error",
+            "message": "The examination slot has ended. Attendance is marked Absent."
+        }), 409
+
+    booking.status = "Attended"
+
+    db.session.add(BookingHistory(
+        booking_id=booking.id,
+        student_id=student_id,
+        old_slot_id=slot.id,
+        new_slot_id=slot.id,
+        action="Attendance Marked",
+        changed_by=student_id
+    ))
+
+    db.session.commit()
+
+    return jsonify({
+        "status": "success",
+        "message": "Attendance marked successfully",
+        "booking_status": booking.status
+    }), 200
+
+
+
+# PUT - Update student profile
+@student_bp.route("/profile", methods=["PUT"])
+@role_required("Student")
+def update_profile():
+
+    student_id = get_student_id()
+    data = request.get_json(silent=True) or {}
+
+    name = str(data.get("name", "")).strip()
+    department = str(data.get("department", "")).strip()
+
+    if not name or not department:
+        return jsonify({
+            "status": "error",
+            "message": "Name and department are required"
+        }), 400
+
+    if len(name) > 100 or len(department) > 100:
+        return jsonify({
+            "status": "error",
+            "message": "Name or department is too long"
+        }), 400
+
+    student = db.session.get(User, student_id)
+
+    if not student or not student.student_profile:
+        return jsonify({
+            "status": "error",
+            "message": "Student profile not found"
+        }), 404
+
+    try:
+        student.name = name
+        student.student_profile.department = department
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Profile updated successfully"
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise

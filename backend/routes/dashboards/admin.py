@@ -1,24 +1,203 @@
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy.exc import IntegrityError
-
+from flask_jwt_extended import get_jwt_identity
 from extensions import db
 from models import (
     Course,
     User,
     Role,
     ExaminerProfile,
+    Examination,
+    ExaminationRubric,
+    ExaminationExaminer,
     ExaminationSlot,
-    Evaluation
-)
+    Booking,
+    Evaluation,
+    EvaluationCriterion,
+    BookingHistory,
+    ExaminationSchedule,
+    
+)   
 from routes.decorators import role_required
-
+from datetime import datetime, date
 from werkzeug.security import generate_password_hash
 admin_bp = Blueprint(
     "admin",
     __name__,
     url_prefix="/api/admin"
 )
+
+# GET - Admin dashboard statistics
+@admin_bp.route("/dashboard/stats", methods=["GET"])
+@role_required("Admin")
+def get_dashboard_stats():
+
+    total_courses = Course.query.count()
+
+    total_students = (
+        User.query
+        .join(Role)
+        .filter(Role.name == "Student")
+        .count()
+    )
+
+    total_examiners = (
+        User.query
+        .join(Role)
+        .filter(Role.name == "Examiner")
+        .count()
+    )
+
+    total_examinations = Examination.query.count()
+
+    total_bookings = Booking.query.count()
+
+    completed_examinations = Examination.query.filter_by(
+        examination_status="Completed"
+    ).count()
+
+    pending_evaluations = (
+        Booking.query
+        .outerjoin(
+            Evaluation,
+            Evaluation.booking_id == Booking.id
+        )
+        .filter(
+            Booking.status == "Booked",
+            Evaluation.id.is_(None)
+        )
+        .count()
+    )
+
+    published_results = Evaluation.query.filter_by(
+        status="Published"
+    ).count()
+
+    return jsonify({
+        "status": "success",
+        "stats": {
+            "total_courses": total_courses,
+            "total_students": total_students,
+            "total_examiners": total_examiners,
+            "total_examinations": total_examinations,
+            "total_bookings": total_bookings,
+            "completed_examinations": completed_examinations,
+            "pending_evaluations": pending_evaluations,
+            "published_results": published_results
+        }
+    }), 200
+
+# GET - Admin dashboard examination tables
+@admin_bp.route("/dashboard/overview", methods=["GET"])
+@role_required("Admin")
+def get_dashboard_overview():
+
+    now = datetime.now()
+    today = date.today()
+
+    upcoming_examinations = []
+    booking_period_examinations = []
+    pending_evaluations = []
+
+    examinations = Examination.query.all()
+
+    for exam in examinations:
+
+        # Ignore examinations without a scheduled date
+        if not exam.schedule:
+            continue
+
+        exam_date = exam.schedule.examination_date
+
+        # Ignore cancelled/deleted slots
+        active_slots = [
+            slot for slot in exam.slots
+            if slot.status not in ["Cancelled", "Deleted"]
+        ]
+
+        # Total capacity across active slots
+        total_capacity = sum(
+            slot.maximum_student_capacity
+            for slot in active_slots
+        )
+
+        # Count all non-cancelled bookings
+        total_bookings = sum(
+            1
+            for slot in active_slots
+            for booking in slot.bookings
+            if booking.status != "Cancelled"
+        )
+
+        # Find the overall time range
+        time_from = (
+            min(slot.start_time for slot in active_slots).strftime("%H:%M")
+            if active_slots else ""
+        )
+
+        time_to = (
+            max(slot.end_time for slot in active_slots).strftime("%H:%M")
+            if active_slots else ""
+        )
+
+        exam_info = {
+            "id": exam.id,
+            "examination_name": exam.examination_name,
+            "course_name": exam.course.course_name,
+            "date": exam_date.isoformat(),
+            "time_from": time_from,
+            "time_to": time_to,
+            "bookings": total_bookings,
+            "capacity": total_capacity
+        }
+
+        # 1. Booking period has ended, examination is still upcoming
+        if (
+            exam.examination_status != "Draft"
+            and exam.slot_booking_start <= now
+            and now <= exam.slot_booking_end
+        ):
+            booking_period_examinations.append(exam_info)
+
+        # 2. Booking period is currently active
+        if (
+            exam.slot_booking_start <= now
+            and now <= exam.slot_booking_end
+        ):
+            booking_period_examinations.append(exam_info)
+
+        # 3. Pending evaluations
+        attended_bookings = [
+            booking
+            for slot in active_slots
+            for booking in slot.bookings
+            if booking.status == "Attended"
+        ]
+
+        evaluated_count = sum(
+            1 for booking in attended_bookings
+            if booking.evaluation is not None
+        )
+
+        pending_count = len(attended_bookings) - evaluated_count
+
+        if pending_count > 0:
+            pending_evaluations.append({
+                "id": exam.id,
+                "examination_name": exam.examination_name,
+                "course_name": exam.course.course_name,
+                "total_attended": len(attended_bookings),
+                "evaluated": evaluated_count,
+                "pending": pending_count
+            })
+
+    return jsonify({
+        "status": "success",
+        "upcoming_examinations": upcoming_examinations,
+        "booking_period_examinations": booking_period_examinations,
+        "pending_evaluations": pending_evaluations
+    }), 200
 
 
 # GET - View all courses
@@ -446,3 +625,1714 @@ def delete_examiner(examiner_id):
         "status": "success",
         "message": "Examiner deleted successfully"
     }), 200
+
+
+# Examination Management Starts here
+
+from datetime import datetime
+
+
+EXAMINATION_TYPES = [
+    "Viva",
+    "Practical",
+    "Project Demo",
+    "Assessment"
+]
+
+EXAMINATION_STATUSES = [
+    "Draft",
+    "Slot Creation",
+    "Booking Open",
+    "Closed",
+    "Completed"
+]
+
+def validate_examination_extras(data, maximum_marks):
+    examiner_ids = data.get("examiner_ids", [])
+    rubrics = data.get("rubrics", [])
+
+    if not isinstance(examiner_ids, list) or not examiner_ids:
+        return None, None, "Assign at least one examiner"
+
+    if not isinstance(rubrics, list) or not rubrics:
+        return None, None, "Add at least one rubric criterion"
+
+    try:
+        examiner_ids = [int(value) for value in examiner_ids]
+    except (ValueError, TypeError):
+        return None, None, "Invalid examiner IDs"
+
+    if len(examiner_ids) != len(set(examiner_ids)):
+        return None, None, "Duplicate examiner assignments"
+
+    examiners = (
+        User.query
+        .join(Role)
+        .filter(
+            User.id.in_(examiner_ids),
+            Role.name == "Examiner",
+            User.is_active.is_(True)
+        )
+        .all()
+    )
+
+    if len(examiners) != len(examiner_ids):
+        return None, None, "One or more examiners are invalid or inactive"
+
+    total_marks = 0
+    total_weightage = 0
+
+    for rubric in rubrics:
+        if not isinstance(rubric, dict):
+            return None, None, "Invalid rubric data"
+
+        name = rubric.get("criterion_name", "").strip()
+
+        try:
+            marks = float(rubric["maximum_marks"])
+            weightage = float(rubric["weightage"])
+        except (KeyError, ValueError, TypeError):
+            return None, None, "Invalid rubric marks or weightage"
+
+        if not name or marks <= 0 or weightage <= 0:
+            return None, None, "Rubric fields must contain positive values"
+
+        total_marks += marks
+        total_weightage += weightage
+
+    if abs(total_marks - maximum_marks) > 0.001:
+        return None, None, "Rubric marks must equal examination maximum marks"
+
+    if abs(total_weightage - 100) > 0.001:
+        return None, None, "Rubric weightages must total 100%"
+
+    return examiner_ids, rubrics, None
+
+
+def get_examination_phase(examination):
+    now = datetime.now()
+
+    if examination.examination_status == "Draft":
+        return "Draft"
+
+    if now < examination.slot_creation_start:
+        return "Pre-Slot Creation"
+
+    if now < examination.slot_creation_end:
+        return "Slot Creation"
+
+    if now < examination.slot_booking_start:
+        return "Between Phases"
+
+    if now < examination.slot_booking_end:
+        return "Booking Period"
+
+    return "Slot History"
+
+
+
+def examination_to_dict(examination):
+    return {
+        "id": examination.id,
+        "course_id": examination.course_id,
+        "course_name": examination.course.course_name,
+        "course_code": examination.course.course_code,
+        "examination_name": examination.examination_name,
+        "examination_type": examination.examination_type,
+        "duration": examination.duration,
+        "maximum_marks": examination.maximum_marks,
+        "examination_date": (
+                examination.schedule.examination_date.isoformat()
+                if examination.schedule else None
+            ),
+        "slot_creation_start": examination.slot_creation_start.isoformat(),
+        "slot_creation_end": examination.slot_creation_end.isoformat(),
+        "slot_booking_start": examination.slot_booking_start.isoformat(),
+        "slot_booking_end": examination.slot_booking_end.isoformat(),
+
+        "examination_status": examination.examination_status,
+        "phase": get_examination_phase(examination),
+        "examiners": [
+            {
+                "id": assignment.examiner.id,
+                "name": assignment.examiner.name,
+                "email": assignment.examiner.email
+            }
+            for assignment in examination.examiner_assignments
+        ],
+
+        "rubrics": [
+            {
+                "id": rubric.id,
+                "criterion_name": rubric.criterion_name,
+                "maximum_marks": rubric.maximum_marks,
+                "weightage": rubric.weightage,
+                "description": rubric.description
+            }
+            for rubric in examination.rubrics
+        ]
+    }
+
+
+
+
+def parse_datetime(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+
+@admin_bp.route("/examinations", methods=["GET"])
+@role_required("Admin")
+def get_examinations():
+
+    examinations = Examination.query.order_by(
+        Examination.id.desc()
+    ).all()
+
+    examination_list = [
+        examination_to_dict(exam)
+        for exam in examinations
+    ]
+
+    # Separate active examinations from history
+    active_examinations = [
+        exam for exam in examination_list
+        if exam["phase"] in [
+            "Pre-Slot Creation",
+            "Slot Creation",
+            "Booking Period"
+        ]
+    ]
+
+    draft_examinations = [
+        exam for exam in examination_list
+        if exam["phase"] == "Draft"
+    ]
+
+    slot_history = [
+        exam for exam in examination_list
+        if exam["phase"] == "Slot History"
+    ]
+
+    return jsonify({
+        "status": "success",
+        "examinations": draft_examinations + active_examinations,
+        "draft_examinations": draft_examinations,
+        "active_examinations": active_examinations,
+        "slot_history": slot_history
+    }), 200
+
+
+
+
+# POST - Create an examination
+@admin_bp.route("/examinations", methods=["POST"])
+@role_required("Admin")
+def create_examination():
+
+    data = request.get_json(silent=True) or {}
+
+    required_fields = [
+        "course_id",
+        "examination_name",
+        "examination_type",
+        "duration",
+        "maximum_marks",
+        "examination_date",
+        "slot_creation_start",
+        "slot_creation_end",
+        "slot_booking_start",
+        "slot_booking_end"
+    ]
+
+    # Check required fields
+    for field in required_fields:
+        if data.get(field) in (None, ""):
+            return jsonify({
+                "status": "error",
+                "message": f"{field} is required"
+            }), 400
+
+    # Convert and validate input
+    try:
+        course_id = int(data["course_id"])
+        duration = int(data["duration"])
+        maximum_marks = float(data["maximum_marks"])
+        booking_start = parse_datetime(data["slot_booking_start"])
+        booking_end = parse_datetime(data["slot_booking_end"])
+        examination_date = datetime.strptime(
+            data["examination_date"],
+            "%Y-%m-%d"
+        ).date()
+
+        creation_start = parse_datetime(
+            data["slot_creation_start"]
+        )
+
+        creation_end = parse_datetime(
+            data["slot_creation_end"]
+        )
+
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examination data or date format"
+        }), 400
+
+    examination_name = data["examination_name"].strip()
+    examination_type = data["examination_type"].strip()
+
+    if not examination_name:
+        return jsonify({
+            "status": "error",
+            "message": "Examination name cannot be empty"
+        }), 400
+
+    if examination_type not in EXAMINATION_TYPES:
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examination type"
+        }), 400
+
+    if duration <= 0 or maximum_marks <= 0:
+        return jsonify({
+            "status": "error",
+            "message": "Duration and maximum marks must be positive"
+        }), 400
+
+    if creation_start >= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Slot-creation end must be after start"
+        }), 400
+
+    # Slot creation must finish before the examination date
+    # if creation_end.date() >= examination_date:
+    #     return jsonify({
+    #         "status": "error",
+    #         "message": "Slot creation must end before the examination date"
+    #     }), 400
+    if examination_date < date.today():
+        return jsonify({
+            "status": "error",
+            "message": "Examination date cannot be in the past"
+        }), 400
+    if booking_start >= booking_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking end must be after booking start"
+        }), 400
+    
+    # if booking_start < creation_end:
+    if booking_start <= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking must start after slot creation ends"
+        }), 400
+
+    # Validate course
+    course = db.session.get(Course, course_id)
+
+    if not course:
+        return jsonify({
+            "status": "error",
+            "message": "Course not found"
+        }), 404
+
+    if course.status != "Active":
+        return jsonify({
+            "status": "error",
+            "message": "Cannot create an examination for an inactive course"
+        }), 400
+
+    try:
+
+        examination = Examination(
+            course_id=course_id,
+            examination_name=examination_name,
+            examination_type=examination_type,
+            duration=duration,
+            maximum_marks=maximum_marks,
+            slot_creation_start=creation_start,
+            slot_creation_end=creation_end,
+            slot_booking_start=booking_start,
+            slot_booking_end=booking_end,
+            examination_status="Draft"
+        )
+
+        db.session.add(examination)
+        db.session.flush()
+
+        # Save the fixed examination date
+        schedule = ExaminationSchedule(
+            examination_id=examination.id,
+            examination_date=examination_date
+        )
+
+        db.session.add(schedule)
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Examination created successfully as Draft",
+            "examination_id": examination.id
+        }), 201
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+# GET - View one examination
+@admin_bp.route("/examinations/<int:examination_id>", methods=["GET"])
+@role_required("Admin")
+def get_examination(examination_id):
+
+    examination = db.session.get(Examination, examination_id)
+
+    if not examination:
+        return jsonify({
+            "status": "error",
+            "message": "Examination not found"
+        }), 404
+
+    return jsonify({
+        "status": "success",
+        "examination": examination_to_dict(examination)
+    }), 200
+
+
+
+
+# PUT - Update an examination
+@admin_bp.route("/examinations/<int:examination_id>", methods=["PUT"])
+@role_required("Admin")
+def update_examination(examination_id):
+
+    examination = db.session.get(Examination, examination_id)
+
+    if not examination:
+        return jsonify({
+            "status": "error",
+            "message": "Examination not found"
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+
+
+    # 1. Read existing values or new values
+
+
+    try:
+        course_id = int(data.get(
+            "course_id", examination.course_id
+        ))
+
+        duration = int(data.get(
+            "duration", examination.duration
+        ))
+
+        maximum_marks = float(data.get(
+            "maximum_marks", examination.maximum_marks
+        ))
+
+        creation_start = parse_datetime(
+            data.get(
+                "slot_creation_start",
+                examination.slot_creation_start.isoformat()
+            )
+        )
+
+        creation_end = parse_datetime(
+            data.get(
+                "slot_creation_end",
+                examination.slot_creation_end.isoformat()
+            )
+        )
+        booking_start = parse_datetime(
+            data.get(
+                "slot_booking_start",
+                examination.slot_booking_start.isoformat()
+            )
+        )
+
+        booking_end = parse_datetime(
+            data.get(
+                "slot_booking_end",
+                examination.slot_booking_end.isoformat()
+            )
+        )
+
+        date_value = data.get(
+            "examination_date",
+            examination.schedule.examination_date.isoformat()
+            if examination.schedule else None
+        )
+
+        if not date_value:
+            return jsonify({
+                "status": "error",
+                "message": "Examination date is required"
+            }), 400
+
+        examination_date = datetime.strptime(
+            date_value, "%Y-%m-%d"
+        ).date()
+
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examination data or date format"
+        }), 400
+
+    if booking_start >= booking_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking end must be after booking start"
+        }), 400
+
+    # if booking_start < creation_end:
+    #     return jsonify({
+    #         "status": "error",
+    #         "message": "Booking must start after slot creation ends"
+    #     }), 400
+    if booking_start < creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking must start after slot creation ends"
+        }), 400
+    # 2. Check examination date changes FIRST
+
+
+    old_date = (
+        examination.schedule.examination_date
+        if examination.schedule else None
+    )
+
+    if old_date != examination_date and examination.slots:
+        return jsonify({
+            "status": "error",
+            "message": (
+                "Cannot change examination date while slots exist. "
+                "Handle existing slots first."
+            )
+        }), 409
+
+
+    # 3. Read examination details
+
+
+    examination_name = str(
+        data.get(
+            "examination_name",
+            examination.examination_name
+        )
+    ).strip()
+
+    examination_type = str(
+        data.get(
+            "examination_type",
+            examination.examination_type
+        )
+    ).strip()
+
+    status = str(
+        data.get(
+            "examination_status",
+            examination.examination_status
+        )
+    ).strip()
+
+
+    # 4. Basic validation
+
+
+    if not examination_name:
+        return jsonify({
+            "status": "error",
+            "message": "Examination name cannot be empty"
+        }), 400
+
+    if examination_type not in EXAMINATION_TYPES:
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examination type"
+        }), 400
+
+    if status not in EXAMINATION_STATUSES:
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examination status"
+        }), 400
+
+    if duration <= 0 or maximum_marks <= 0:
+        return jsonify({
+            "status": "error",
+            "message": "Duration and maximum marks must be positive"
+        }), 400
+
+    if creation_start >= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Slot-creation end must be after start"
+        }), 400
+
+    # if creation_end.date() >= examination_date:
+    #     return jsonify({
+    #         "status": "error",
+    #         "message": "Slot creation must end before examination date"
+    #     }), 400
+    if examination_date < date.today():
+        return jsonify({
+            "status": "error",
+            "message": "Examination date cannot be in the past"
+        }), 400
+
+    course = db.session.get(Course, course_id)
+
+    if not course or course.status != "Active":
+        return jsonify({
+            "status": "error",
+            "message": "Select a valid active course"
+        }), 400
+
+
+    # 5. Validate examiners only if supplied
+
+
+    if "examiner_ids" in data:
+
+        examiner_ids = data["examiner_ids"]
+
+        if not isinstance(examiner_ids, list):
+            return jsonify({
+                "status": "error",
+                "message": "Examiner IDs must be a list"
+            }), 400
+
+        try:
+            examiner_ids = [
+                int(value) for value in examiner_ids
+            ]
+        except (ValueError, TypeError):
+            return jsonify({
+                "status": "error",
+                "message": "Invalid examiner IDs"
+            }), 400
+
+        if len(examiner_ids) != len(set(examiner_ids)):
+            return jsonify({
+                "status": "error",
+                "message": "Duplicate examiner assignments"
+            }), 400
+
+        if examiner_ids:
+            valid_examiners = (
+                User.query
+                .join(Role)
+                .filter(
+                    User.id.in_(examiner_ids),
+                    Role.name == "Examiner",
+                    User.is_active.is_(True)
+                )
+                .all()
+            )
+
+            if len(valid_examiners) != len(examiner_ids):
+                return jsonify({
+                    "status": "error",
+                    "message": "One or more examiners are invalid or inactive"
+                }), 400
+
+
+    # 6. Validate rubrics only if supplied
+
+
+    if "rubrics" in data:
+
+        rubrics = data["rubrics"]
+
+        if not isinstance(rubrics, list) or not rubrics:
+            return jsonify({
+                "status": "error",
+                "message": "At least one rubric criterion is required"
+            }), 400
+
+        total_marks = 0
+        total_weightage = 0
+
+        for rubric in rubrics:
+
+            if not isinstance(rubric, dict):
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid rubric data"
+                }), 400
+
+            try:
+                name = rubric["criterion_name"].strip()
+                marks = float(rubric["maximum_marks"])
+                weightage = float(rubric["weightage"])
+
+            except (KeyError, ValueError, TypeError, AttributeError):
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid rubric marks or weightage"
+                }), 400
+
+            if not name or marks <= 0 or weightage <= 0:
+                return jsonify({
+                    "status": "error",
+                    "message": "Rubric values must be positive"
+                }), 400
+
+            total_marks += marks
+            total_weightage += weightage
+
+        if abs(total_marks - maximum_marks) > 0.001:
+            return jsonify({
+                "status": "error",
+                "message": "Rubric marks must equal maximum marks"
+            }), 400
+
+        if abs(total_weightage - 100) > 0.001:
+            return jsonify({
+                "status": "error",
+                "message": "Rubric weightages must total 100%"
+            }), 400
+
+    
+    # 7. Validate only when status is changing from Draft to another status
+   
+
+    status_is_changing = (
+        "examination_status" in data
+        and status != examination.examination_status
+        and status != "Draft"
+    )
+
+    if status_is_changing:
+
+        # Get active examiner IDs
+        if "examiner_ids" in data:
+            active_examiner_ids = examiner_ids
+
+        else:
+            active_examiner_ids = [
+                assignment.examiner_id
+                for assignment in examination.examiner_assignments
+                if (
+                    assignment.examiner
+                    and assignment.examiner.is_active
+                )
+            ]
+
+        if not active_examiner_ids:
+            return jsonify({
+                "status": "error",
+                "message": "Assign at least one active examiner first"
+            }), 400
+
+        # Get existing or newly supplied rubrics
+        if "rubrics" in data:
+            rubric_list = data["rubrics"]
+
+        else:
+            rubric_list = [
+                {
+                    "criterion_name": rubric.criterion_name,
+                    "maximum_marks": rubric.maximum_marks,
+                    "weightage": rubric.weightage
+                }
+                for rubric in examination.rubrics
+            ]
+
+        if not rubric_list:
+            return jsonify({
+                "status": "error",
+                "message": "Add a valid rubric before activating this examination"
+            }), 400
+
+        current_marks = sum(
+            float(item["maximum_marks"])
+            for item in rubric_list
+        )
+
+        current_weightage = sum(
+            float(item["weightage"])
+            for item in rubric_list
+        )
+
+        if (
+            abs(current_marks - maximum_marks) > 0.001
+            or abs(current_weightage - 100) > 0.001
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "A valid rubric is required before activation"
+            }), 400
+
+    
+    # 8. Save examination changes
+
+
+    try:
+
+        examination.course_id = course_id
+        examination.examination_name = examination_name
+        examination.examination_type = examination_type
+        examination.duration = duration
+        examination.maximum_marks = maximum_marks
+
+        examination.slot_creation_start = creation_start
+        examination.slot_creation_end = creation_end
+
+        examination.slot_booking_start = booking_start
+        examination.slot_booking_end = booking_end
+        examination.examination_status = status
+
+        # Update examination schedule
+        if examination.schedule:
+            examination.schedule.examination_date = examination_date
+
+        else:
+            examination.schedule = ExaminationSchedule(
+                examination_date=examination_date
+            )
+        # 9. Update examiners only if supplied
+
+        if "examiner_ids" in data:
+
+            current_ids = {
+                assignment.examiner_id
+                for assignment in examination.examiner_assignments
+            }
+
+            if set(examiner_ids) != current_ids:
+
+                examination.examiner_assignments.clear()
+                db.session.flush()
+
+                for examiner_id in examiner_ids:
+                    examination.examiner_assignments.append(
+                        ExaminationExaminer(
+                            examiner_id=examiner_id
+                        )
+                    )
+        # 10. Update rubrics only if supplied
+
+        if "rubrics" in data:
+
+            examination.rubrics.clear()
+            db.session.flush()
+
+            for rubric in data["rubrics"]:
+
+                examination.rubrics.append(
+                    ExaminationRubric(
+                        criterion_name=rubric["criterion_name"].strip(),
+                        maximum_marks=float(rubric["maximum_marks"]),
+                        weightage=float(rubric["weightage"]),
+                        description=rubric.get("description", "") or ""
+                    )
+                )
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Examination updated successfully"
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+# DELETE - Delete an examination
+@admin_bp.route("/examinations/<int:examination_id>", methods=["DELETE"])
+@role_required("Admin")
+def delete_examination(examination_id):
+
+    examination = db.session.get(Examination, examination_id)
+
+    if not examination:
+        return jsonify({
+            "status": "error",
+            "message": "Examination not found"
+        }), 404
+
+    # Prevent deletion if slots already exist
+    if examination.slots:
+        return jsonify({
+            "status": "error",
+            "message": "Cannot delete an examination with existing slots"
+        }), 409
+
+    db.session.delete(examination)
+    db.session.commit()
+
+    return jsonify({
+        "status": "success",
+        "message": "Examination deleted successfully"
+    }), 200
+
+
+
+
+# PUT - Assign or remove examiners from an examination
+@admin_bp.route(
+    "/examinations/<int:examination_id>/examiners",
+    methods=["PUT"]
+)
+@role_required("Admin")
+def assign_examiners(examination_id):
+
+    examination = db.session.get(Examination, examination_id)
+
+    if not examination:
+        return jsonify({
+            "status": "error",
+            "message": "Examination not found"
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    examiner_ids = data.get("examiner_ids")
+
+    if not isinstance(examiner_ids, list):
+        return jsonify({
+            "status": "error",
+            "message": "Examiner IDs must be a list"
+        }), 400
+
+    try:
+        examiner_ids = [int(value) for value in examiner_ids]
+    except (ValueError, TypeError):
+        return jsonify({
+            "status": "error",
+            "message": "Invalid examiner ID"
+        }), 400
+
+    if len(examiner_ids) != len(set(examiner_ids)):
+        return jsonify({
+            "status": "error",
+            "message": "Duplicate examiner IDs are not allowed"
+        }), 400
+
+    # Validate selected examiners
+    if examiner_ids:
+
+        valid_examiners = (
+            User.query
+            .join(Role)
+            .filter(
+                User.id.in_(examiner_ids),
+                User.is_active.is_(True),
+                Role.name == "Examiner"
+            )
+            .all()
+        )
+
+        if len(valid_examiners) != len(examiner_ids):
+            return jsonify({
+                "status": "error",
+                "message": "One or more examiners are invalid or inactive"
+            }), 400
+
+    # Find current and removed examiners
+    current_ids = {
+        assignment.examiner_id
+        for assignment in examination.examiner_assignments
+    }
+
+    removed_ids = current_ids - set(examiner_ids)
+
+    # Check whether removed examiners still own slots
+    if removed_ids:
+
+        slots_to_reassign = ExaminationSlot.query.filter(
+            ExaminationSlot.examination_id == examination_id,
+            ExaminationSlot.examiner_id.in_(removed_ids),
+            ExaminationSlot.status != "Cancelled"
+        ).all()
+
+        if slots_to_reassign:
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Reassign the existing slots before removing "
+                    "these examiners."
+                ),
+                "slots_requiring_reassignment": [
+                    {
+                        "slot_id": slot.id,
+                        "examiner_id": slot.examiner_id,
+                        "date": slot.date.isoformat(),
+                        "start_time": slot.start_time.strftime("%H:%M"),
+                        "end_time": slot.end_time.strftime("%H:%M")
+                    }
+                    for slot in slots_to_reassign
+                ]
+            }), 409
+
+    try:
+        # Remove old assignments
+        examination.examiner_assignments.clear()
+        db.session.flush()
+
+        # Add selected assignments
+        for examiner_id in examiner_ids:
+
+            assignment = ExaminationExaminer(
+                examiner_id=examiner_id
+            )
+
+            examination.examiner_assignments.append(assignment)
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Examiner assignments updated successfully",
+            "examination_id": examination.id,
+            "assigned_examiner_ids": examiner_ids
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+
+# PUT - Reassign a slot to another examiner
+@admin_bp.route(
+    "/slots/<int:slot_id>/reassign-examiner",
+    methods=["PUT"]
+)
+@role_required("Admin")
+def reassign_slot_examiner(slot_id):
+
+    slot = db.session.get(ExaminationSlot, slot_id)
+
+    if not slot:
+        return jsonify({
+            "status": "error",
+            "message": "Slot not found"
+        }), 404
+
+    if slot.status in ["Cancelled", "Completed"]:
+        return jsonify({
+            "status": "error",
+            "message": "Cancelled or completed slots cannot be reassigned"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    new_examiner_id = data.get("examiner_id")
+
+    try:
+        new_examiner_id = int(new_examiner_id)
+    except (ValueError, TypeError):
+        return jsonify({
+            "status": "error",
+            "message": "A valid examiner ID is required"
+        }), 400
+
+    if new_examiner_id == slot.examiner_id:
+        return jsonify({
+            "status": "error",
+            "message": "This examiner already owns the slot"
+        }), 400
+
+    # The new examiner must be active
+    new_examiner = (
+        User.query
+        .join(Role)
+        .filter(
+            User.id == new_examiner_id,
+            User.is_active.is_(True),
+            Role.name == "Examiner"
+        )
+        .first()
+    )
+
+    if not new_examiner:
+        return jsonify({
+            "status": "error",
+            "message": "Selected examiner is invalid or inactive"
+        }), 400
+
+    # The new examiner must already be assigned to this examination
+    assignment = ExaminationExaminer.query.filter_by(
+        examination_id=slot.examination_id,
+        examiner_id=new_examiner_id
+    ).first()
+
+    if not assignment:
+        return jsonify({
+            "status": "error",
+            "message": "Assign this examiner to the examination first"
+        }), 400
+
+    # Prevent overlapping slots for the new examiner
+    overlapping_slot = ExaminationSlot.query.filter(
+        ExaminationSlot.examiner_id == new_examiner_id,
+        ExaminationSlot.date == slot.date,
+        ExaminationSlot.id != slot.id,
+        ExaminationSlot.status != "Cancelled",
+        ExaminationSlot.start_time < slot.end_time,
+        ExaminationSlot.end_time > slot.start_time
+    ).first()
+
+    if overlapping_slot:
+        return jsonify({
+            "status": "error",
+            "message": "The selected examiner already has a slot during this time"
+        }), 409
+
+    try:
+        old_examiner_id = slot.examiner_id
+
+        # Only change slot ownership.
+        # Bookings and evaluation records remain unchanged.
+        slot.examiner_id = new_examiner_id
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Slot reassigned successfully",
+            "slot_id": slot.id,
+            "old_examiner_id": old_examiner_id,
+            "new_examiner_id": new_examiner_id
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise
+def is_slot_in_history(slot):
+    examination = slot.examination
+
+    # Cancelled or completed slots always belong in history
+    if slot.status in ["Cancelled", "Completed"]:
+        return True
+
+    # If the examination date has passed, the slot belongs in history
+    if examination.schedule:
+        return examination.schedule.examination_date < date.today()
+
+    return False
+
+@admin_bp.route("/bookings", methods=["GET"])
+@role_required("Admin")
+def get_all_bookings():
+
+    view = request.args.get("view", "active")
+
+    query = Booking.query.join(
+        ExaminationSlot
+    ).join(
+        Examination
+    ).join(
+        User,
+        Booking.student_id == User.id
+    )
+
+    search = request.args.get("search", "").strip()
+    status = request.args.get("status", "").strip()
+    examination_id = request.args.get("examination_id", "").strip()
+
+    if search:
+        query = query.filter(
+            db.or_(
+                User.name.ilike(f"%{search}%"),
+                User.email.ilike(f"%{search}%"),
+                Examination.examination_name.ilike(f"%{search}%")
+            )
+        )
+
+    if status:
+        query = query.filter(Booking.status == status)
+
+    if examination_id:
+        query = query.filter(
+            Examination.id == examination_id
+        )
+
+    all_bookings = query.order_by(
+        Booking.booking_date.desc()
+    ).all()
+
+    booking_list = []
+
+    for booking in all_bookings:
+
+        slot = booking.slot
+        in_history = is_slot_in_history(slot)
+
+        if view == "active":
+            if booking.status != "Booked" or in_history:
+                continue
+
+        elif view == "history":
+            if booking.status == "Booked" and not in_history:
+                continue
+
+        student = booking.student
+
+        booking_list.append({
+            "id": booking.id,
+            "student_id": student.id,
+            "student_name": student.name,
+            "student_email": student.email,
+            "student_roll_number": (
+                student.student_profile.roll_number
+                if student.student_profile else None
+            ),
+            "examination_id": slot.examination_id,
+            "examination_name": slot.examination.examination_name,
+            "course_name": slot.examination.course.course_name,
+            "slot_id": slot.id,
+            "examiner_name": slot.examiner.name,
+            "date": slot.date.isoformat(),
+            "start_time": slot.start_time.strftime("%H:%M"),
+            "end_time": slot.end_time.strftime("%H:%M"),
+            "booking_date": booking.booking_date.isoformat(),
+            "booking_status": booking.status
+        })
+
+    return jsonify({
+        "status": "success",
+        "bookings": booking_list
+    }), 200
+
+
+
+# SLOTS & BOOKINGS
+@admin_bp.route("/slots", methods=["GET"])
+@role_required("Admin")
+def get_all_slots():
+
+    view = request.args.get("view", "active")
+
+    query = (
+        ExaminationSlot.query
+        .join(Examination)
+        .join(Course)
+        .join(
+            User,
+            ExaminationSlot.examiner_id == User.id
+        )
+    )
+
+    search = request.args.get("search", "").strip()
+    status = request.args.get("status", "").strip()
+    examination_id = request.args.get("examination_id", "").strip()
+
+    if search:
+        query = query.filter(
+            db.or_(
+                Examination.examination_name.ilike(f"%{search}%"),
+                User.name.ilike(f"%{search}%")
+            )
+        )
+
+    if status:
+        query = query.filter(
+            ExaminationSlot.status == status
+        )
+
+    if examination_id:
+        try:
+            examination_id = int(examination_id)
+        except ValueError:
+            return jsonify({
+                "status": "error",
+                "message": "Invalid examination ID"
+            }), 400
+
+        query = query.filter(
+            ExaminationSlot.examination_id == examination_id
+        )
+
+    all_slots = query.order_by(
+        ExaminationSlot.date.asc(),
+        ExaminationSlot.start_time.asc()
+    ).all()
+
+    slot_list = []
+
+    for slot in all_slots:
+
+        in_history = is_slot_in_history(slot)
+
+        if view == "active" and in_history:
+            continue
+
+        if view == "history" and not in_history:
+            continue
+
+        slot_list.append({
+            "id": slot.id,
+            "examination_id": slot.examination_id,
+            "examination_name": slot.examination.examination_name,
+            "course_name": slot.examination.course.course_name,
+            "examiner_id": slot.examiner_id,
+            "examiner_name": slot.examiner.name,
+            "date": slot.date.isoformat(),
+            "start_time": slot.start_time.strftime("%H:%M"),
+            "end_time": slot.end_time.strftime("%H:%M"),
+            "maximum_student_capacity": slot.maximum_student_capacity,
+            "available_seats": slot.available_seats,
+            "status": slot.status,
+            "meeting_link": slot.meeting_link
+        })
+
+    return jsonify({
+        "status": "success",
+        "slots": slot_list
+    }), 200
+def refresh_slot_capacity(slot):
+    """Recalculate available seats and slot status."""
+
+    booked_count = Booking.query.filter(
+        Booking.slot_id == slot.id,
+        Booking.status == "Booked"
+    ).count()
+
+    slot.available_seats = max(
+        0,
+        slot.maximum_student_capacity - booked_count
+    )
+
+    if slot.status not in ["Cancelled", "Completed"]:
+        slot.status = (
+            "Full"
+            if slot.available_seats == 0
+            else "Available"
+        )
+
+
+# GET - View one slot
+@admin_bp.route("/slots/<int:slot_id>", methods=["GET"])
+@role_required("Admin")
+def get_slot_details(slot_id):
+
+    slot = db.session.get(ExaminationSlot, slot_id)
+
+    if not slot:
+        return jsonify({
+            "status": "error",
+            "message": "Slot not found"
+        }), 404
+
+    bookings = Booking.query.filter_by(
+        slot_id=slot.id
+    ).all()
+
+    return jsonify({
+        "status": "success",
+        "slot": {
+            "id": slot.id,
+            "examination_name": slot.examination.examination_name,
+            "course_name": slot.examination.course.course_name,
+            "examiner_name": slot.examiner.name,
+            "date": slot.date.isoformat(),
+            "start_time": slot.start_time.strftime("%H:%M"),
+            "end_time": slot.end_time.strftime("%H:%M"),
+            "maximum_student_capacity": slot.maximum_student_capacity,
+            "available_seats": slot.available_seats,
+            "status": slot.status,
+            "meeting_link": slot.meeting_link,
+            "bookings": [
+                {
+                    "id": booking.id,
+                    "student_name": booking.student.name,
+                    "student_email": booking.student.email,
+                    "status": booking.status
+                }
+                for booking in bookings
+            ]
+        }
+    }), 200
+
+
+# PUT - Cancel a slot
+@admin_bp.route("/slots/<int:slot_id>/cancel", methods=["PUT"])
+@role_required("Admin")
+def cancel_slot(slot_id):
+
+    slot = db.session.get(ExaminationSlot, slot_id)
+
+    if not slot:
+        return jsonify({
+            "status": "error",
+            "message": "Slot not found"
+        }), 404
+
+    if slot.status == "Completed":
+        return jsonify({
+            "status": "error",
+            "message": "Completed slots cannot be cancelled"
+        }), 409
+
+    if slot.status == "Cancelled":
+        return jsonify({
+            "status": "error",
+            "message": "Slot is already cancelled"
+        }), 409
+
+    try:
+        bookings = Booking.query.filter_by(
+            slot_id=slot.id,
+            status="Booked"
+        ).all()
+
+        for booking in bookings:
+            db.session.add(BookingHistory(
+                booking_id=booking.id,
+                student_id=booking.student_id,
+                old_slot_id=slot.id,
+                new_slot_id=None,
+                action="Slot Cancelled",
+                changed_by=int(get_jwt_identity())
+            ))
+
+            booking.status = "Cancelled"
+
+        slot.status = "Cancelled"
+        slot.available_seats = slot.maximum_student_capacity
+
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return jsonify({
+        "status": "success",
+        "message": "Slot and its active bookings cancelled"
+    }), 200
+
+
+# GET - View one booking
+@admin_bp.route("/bookings/<int:booking_id>", methods=["GET"])
+@role_required("Admin")
+def get_booking_details(booking_id):
+
+    booking = db.session.get(Booking, booking_id)
+
+    if not booking:
+        return jsonify({
+            "status": "error",
+            "message": "Booking not found"
+        }), 404
+
+    slot = booking.slot
+
+    history = BookingHistory.query.filter_by(
+        booking_id=booking.id
+    ).order_by(
+        BookingHistory.changed_at.desc()
+    ).all()
+
+    return jsonify({
+        "status": "success",
+        "booking": {
+            "id": booking.id,
+            "student_id": booking.student_id,
+            "student_name": booking.student.name,
+            "student_email": booking.student.email,
+            "examination_name": slot.examination.examination_name,
+            "course_name": slot.examination.course.course_name,
+            "slot_id": slot.id,
+            "examiner_name": slot.examiner.name,
+            "date": slot.date.isoformat(),
+            "start_time": slot.start_time.strftime("%H:%M"),
+            "end_time": slot.end_time.strftime("%H:%M"),
+            "status": booking.status,
+            "history": [
+                {
+                    "action": item.action,
+                    "old_slot_id": item.old_slot_id,
+                    "new_slot_id": item.new_slot_id,
+                    "changed_at": item.changed_at.isoformat()
+                }
+                for item in history
+            ]
+        }
+    }), 200
+
+
+# PUT - Cancel a booking
+@admin_bp.route("/bookings/<int:booking_id>/cancel", methods=["PUT"])
+@role_required("Admin")
+def cancel_booking(booking_id):
+
+    booking = db.session.get(Booking, booking_id)
+
+    if not booking:
+        return jsonify({
+            "status": "error",
+            "message": "Booking not found"
+        }), 404
+
+    if booking.status != "Booked":
+        return jsonify({
+            "status": "error",
+            "message": "Only active bookings can be cancelled"
+        }), 409
+
+    try:
+        old_slot = booking.slot
+
+        if booking.evaluation:
+            return jsonify({
+                "status": "error",
+                "message": "An evaluated booking cannot be cancelled"
+            }), 409
+
+        db.session.add(BookingHistory(
+            booking_id=booking.id,
+            student_id=booking.student_id,
+            old_slot_id=old_slot.id,
+            new_slot_id=None,
+            action="Booking Cancelled",
+            changed_by=int(get_jwt_identity())
+        ))
+
+        booking.status = "Cancelled"
+
+        refresh_slot_capacity(old_slot)
+
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return jsonify({
+        "status": "success",
+        "message": "Booking cancelled successfully"
+    }), 200
+
+
+# PUT - Reschedule a booking
+@admin_bp.route("/bookings/<int:booking_id>/reschedule", methods=["PUT"])
+@role_required("Admin")
+def reschedule_booking(booking_id):
+
+    booking = db.session.get(Booking, booking_id)
+
+    if not booking:
+        return jsonify({
+            "status": "error",
+            "message": "Booking not found"
+        }), 404
+
+    if booking.status != "Booked":
+        return jsonify({
+            "status": "error",
+            "message": "Only active bookings can be rescheduled"
+        }), 409
+
+    if booking.evaluation:
+        return jsonify({
+            "status": "error",
+            "message": "An evaluated booking cannot be rescheduled"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+
+    try:
+        new_slot_id = int(data.get("slot_id"))
+    except (ValueError, TypeError):
+        return jsonify({
+            "status": "error",
+            "message": "A valid new slot ID is required"
+        }), 400
+
+    old_slot = booking.slot
+    new_slot = db.session.get(ExaminationSlot, new_slot_id)
+
+    if not new_slot:
+        return jsonify({
+            "status": "error",
+            "message": "New slot not found"
+        }), 404
+
+    if old_slot.id == new_slot.id:
+        return jsonify({
+            "status": "error",
+            "message": "Choose a different slot"
+        }), 400
+
+    if old_slot.examination_id != new_slot.examination_id:
+        return jsonify({
+            "status": "error",
+            "message": "Booking can only move to another slot of the same examination"
+        }), 400
+
+    if new_slot.status in ["Cancelled", "Completed"]:
+        return jsonify({
+            "status": "error",
+            "message": "Selected slot is not available"
+        }), 409
+
+    if new_slot.available_seats <= 0:
+        return jsonify({
+            "status": "error",
+            "message": "Selected slot is full"
+        }), 409
+
+    duplicate = Booking.query.filter(
+        Booking.student_id == booking.student_id,
+        Booking.id != booking.id,
+        Booking.status == "Booked",
+        Booking.slot.has(
+            ExaminationSlot.examination_id == new_slot.examination_id
+        )
+    ).first()
+
+    if duplicate:
+        return jsonify({
+            "status": "error",
+            "message": "Student already has a booking for this examination"
+        }), 409
+
+    try:
+        db.session.add(BookingHistory(
+            booking_id=booking.id,
+            student_id=booking.student_id,
+            old_slot_id=old_slot.id,
+            new_slot_id=new_slot.id,
+            action="Booking Rescheduled",
+            changed_by=int(get_jwt_identity())
+        ))
+
+        booking.slot_id = new_slot.id
+
+        refresh_slot_capacity(old_slot)
+        refresh_slot_capacity(new_slot)
+
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return jsonify({
+        "status": "success",
+        "message": "Booking rescheduled successfully"
+    }), 200
+
+# GET - View all examination evaluations
+@admin_bp.route("/results", methods=["GET"])
+@role_required("Admin")
+def get_results():
+
+    evaluations = Evaluation.query.order_by(
+        Evaluation.evaluation_date.desc()
+    ).all()
+
+    results = []
+
+    for evaluation in evaluations:
+
+        booking = evaluation.booking
+        student = booking.student
+        slot = booking.slot
+        examination = slot.examination
+
+        profile = student.student_profile
+
+        criteria = []
+
+        for item in evaluation.criteria:
+            criteria.append({
+                "criterion_name": item.rubric.criterion_name,
+                "marks_awarded": item.marks_awarded,
+                "maximum_marks": item.rubric.maximum_marks,
+                "weightage": item.rubric.weightage
+            })
+
+        results.append({
+            "id": evaluation.id,
+            "booking_id": booking.id,
+
+            "student_name": student.name,
+            "student_email": student.email,
+            "roll_number": (
+                profile.roll_number if profile else ""
+            ),
+
+            "examination_name": examination.examination_name,
+            "course_name": examination.course.course_name,
+
+            "examiner_name": evaluation.examiner.name,
+
+            "date": slot.date.isoformat(),
+
+            "total_marks": evaluation.total_marks,
+            "maximum_marks": examination.maximum_marks,
+
+            "remarks": evaluation.remarks or "",
+            "status": evaluation.status,
+
+            "evaluation_date": (
+                evaluation.evaluation_date.isoformat()
+            ),
+
+            "criteria": criteria
+        })
+
+    return jsonify({
+        "status": "success",
+        "results": results
+    }), 200
+
+
+# PUT - Publish an examination result
+@admin_bp.route(
+    "/results/<int:evaluation_id>/publish",
+    methods=["PUT"]
+)
+@role_required("Admin")
+def publish_result(evaluation_id):
+
+    evaluation = db.session.get(
+        Evaluation,
+        evaluation_id
+    )
+
+    if not evaluation:
+        return jsonify({
+            "status": "error",
+            "message": "Evaluation not found"
+        }), 404
+
+    if evaluation.status == "Published":
+        return jsonify({
+            "status": "error",
+            "message": "Result is already published"
+        }), 409
+
+    if evaluation.status != "Evaluated":
+        return jsonify({
+            "status": "error",
+            "message": "Only evaluated results can be published"
+        }), 409
+
+    try:
+        evaluation.status = "Published"
+
+        db.session.commit()
+
+        return jsonify({
+            "status": "success",
+            "message": "Result published successfully"
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        raise

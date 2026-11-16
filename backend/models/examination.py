@@ -31,6 +31,12 @@ class Examination(db.Model):
     slot_booking_start = db.Column(db.DateTime, nullable=False)
     slot_booking_end = db.Column(db.DateTime, nullable=False)
 
+    examiner_assignments = db.relationship(
+    "ExaminationExaminer",
+    back_populates="examination",
+    cascade="all, delete-orphan"
+    )
+
     examination_status = db.Column(
         db.String(50),
         default="Draft",
@@ -52,6 +58,12 @@ class Examination(db.Model):
         "ExaminationSlot",
         back_populates="examination"
     )
+    schedule = db.relationship(
+    "ExaminationSchedule",
+    back_populates="examination",
+    uselist=False,
+    cascade="all, delete-orphan"
+)
 
 
 class ExaminationRubric(db.Model):
@@ -72,6 +84,7 @@ class ExaminationRubric(db.Model):
 
     maximum_marks = db.Column(db.Float, nullable=False)
     weightage = db.Column(db.Float, nullable=False)
+    
     description = db.Column(db.Text)
 
     examination = db.relationship(
@@ -132,4 +145,60 @@ class ExaminationSlot(db.Model):
     bookings = db.relationship(
         "Booking",
         back_populates="slot"
+    )
+
+
+class ExaminationExaminer(db.Model):
+    __tablename__ = "examination_examiners"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    examination_id = db.Column(
+        db.Integer,
+        db.ForeignKey("examinations.id"),
+        nullable=False
+    )
+
+    examiner_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=False
+    )
+
+    examination = db.relationship(
+        "Examination",
+        back_populates="examiner_assignments"
+    )
+
+    examiner = db.relationship(
+        "User",
+        back_populates="examination_assignments"
+    )
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "examination_id",
+            "examiner_id",
+            name="unique_examination_examiner"
+        ),
+    )
+
+
+class ExaminationSchedule(db.Model):
+    __tablename__ = "examination_schedules"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    examination_id = db.Column(
+        db.Integer,
+        db.ForeignKey("examinations.id"),
+        unique=True,
+        nullable=False
+    )
+
+    examination_date = db.Column(db.Date, nullable=False)
+
+    examination = db.relationship(
+        "Examination",
+        back_populates="schedule"
     )

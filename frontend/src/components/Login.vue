@@ -29,10 +29,10 @@
             class="btn btn-outline-secondary"
             @click="showPassword = !showPassword"
         >
-            <i :class="showPassword ? 'bi bi-eye-slash' : 'bi bi-eye'"></i>
+            {{ showPassword ? "Hide" : "Show" }}
         </button>
     </div>
-</div>
+</div>              
 
         <p v-if="errorMessage" class="text-danger">
           {{ errorMessage }}

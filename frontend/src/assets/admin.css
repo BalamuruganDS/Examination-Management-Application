@@ -186,3 +186,566 @@
     }
 }
 
+.btn-edit {
+    background-color: #72383D;
+    border-color: #72383D;
+    color: #FFFFFF;
+}
+
+.btn-delete {
+    background-color: #DC3545;
+    border-color: #DC3545;
+    color: #FFFFFF;
+}
+
+
+.examination-tabs {
+    display: flex;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+}
+
+.examination-tab {
+    padding: 12px 22px;
+    border: none;
+    background: transparent;
+    color: var(--secondary);
+    border-radius: 8px;
+}
+
+.examination-tab.active {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.examination-steps {
+    border-right: 1px solid var(--border);
+    padding: 15px;
+}
+
+.examination-step {
+    padding: 14px 10px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    color: var(--secondary);
+}
+
+.examination-step span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-right: 10px;
+    border: 2px solid var(--border);
+    border-radius: 50%;
+}
+
+.examination-step.active {
+    background: #F5E5E6;
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.examination-step.active span {
+    background: var(--primary);
+    color: var(--white);
+    border-color: var(--primary);
+}
+
+.examination-form-section {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--white);
+}
+
+.examination-form-section h5 {
+    color: var(--primary);
+    margin-bottom: 20px;
+}
+
+.btn-edit {
+    background-color: #72383D;
+    border-color: #72383D;
+    color: #FFFFFF;
+}
+
+.btn-delete {
+    background-color: #DC3545;
+    border-color: #DC3545;
+    color: #FFFFFF;
+}
+
+.btn-edit:hover,
+.btn-delete:hover {
+    color: #FFFFFF;
+    filter: brightness(0.9);
+}
+
+
+
+/* Examination page */
+
+.examination-tabs {
+    display: flex;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+}
+
+.examination-tab {
+    border: none;
+    padding: 12px 22px;
+    border-radius: 7px;
+    background: #D1C7BD;
+    color: var(--secondary);
+    font-weight: 600;
+}
+
+.examination-tab.active {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.examination-page {
+    background: #E8DED4;
+    padding: 28px;
+    border-radius: 12px;
+}
+
+.examination-panel {
+    padding: 24px;
+    border-radius: 10px;
+    border: 1px solid #D1C7BD;
+}
+
+.examination-panel h5 {
+    color: var(--primary);
+    margin-bottom: 22px;
+    font-weight: 600;
+}
+
+.panel-details {
+    background: #F1E8DF;
+}
+
+.panel-timelines {
+    background: #E4D8CC;
+}
+
+.panel-description {
+    background: #EFE4E4;
+}
+
+.timeline-group {
+    background: rgba(255, 255, 255, 0.28);
+    border: 1px solid rgba(50, 45, 41, 0.12);
+    padding: 18px;
+    border-radius: 8px;
+    height: 100%;
+}
+
+.timeline-group h6 {
+    color: var(--secondary);
+    font-weight: 600;
+}
+
+.timeline-group p {
+    color: #74665D;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+.examination-panel .form-control,
+.examination-panel .form-select {
+    background-color: #FAF7F2;
+    border-color: #C8B9AB;
+    color: var(--secondary);
+}
+
+.examination-panel .form-control:focus,
+.examination-panel .form-select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 0.2rem rgba(114, 56, 61, 0.15);
+}
+
+.examination-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 18px 0;
+}
+
+.examination-list-panel {
+    background: #E8DED4;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+}
+
+.examination-table {
+    --bs-table-bg: #F3ECE4;
+    --bs-table-color: #322D29;
+    --bs-table-hover-bg: #E9DDD2;
+    margin-bottom: 0;
+    border-color: #D1C7BD;
+}
+
+.examination-table thead th {
+    background: #D1C7BD;
+    color: #322D29;
+    white-space: nowrap;
+    padding: 14px;
+}
+
+.examination-table tbody td {
+    padding: 14px;
+    vertical-align: middle;
+}
+
+.btn-edit {
+    background: #72383D;
+    border-color: #72383D;
+    color: #FFFFFF;
+}
+
+.btn-delete {
+    background: #DC3545;
+    border-color: #DC3545;
+    color: #FFFFFF;
+}
+
+.btn-edit:hover,
+.btn-delete:hover {
+    color: #FFFFFF;
+    filter: brightness(0.9);
+}
+
+@media (max-width: 768px) {
+    .examination-page,
+    .examination-list-panel {
+        padding: 16px;
+    }
+
+    .examination-panel {
+        padding: 16px;
+    }
+}
+
+
+/* Examination action buttons */
+
+.btn-luxe-edit {
+    background: #72383D;
+    border: 1px solid #72383D;
+    color: #FFFFFF;
+}
+
+.btn-luxe-assign {
+    background: #AC9C8D;
+    border: 1px solid #AC9C8D;
+    color: #322D29;
+}
+
+.btn-luxe-rubric {
+    background: #322D29;
+    border: 1px solid #322D29;
+    color: #FFFFFF;
+}
+
+.btn-luxe-delete {
+    background: #DC3545;
+    border: 1px solid #DC3545;
+    color: #FFFFFF;
+}
+
+.btn-luxe-edit:hover,
+.btn-luxe-assign:hover,
+.btn-luxe-rubric:hover,
+.btn-luxe-delete:hover {
+    filter: brightness(0.88);
+}
+
+.btn-luxe-edit:active,
+.btn-luxe-assign:active,
+.btn-luxe-rubric:active,
+.btn-luxe-delete:active {
+    filter: brightness(0.75);
+    color: #FFFFFF;
+}
+
+.btn-luxe-edit:focus,
+.btn-luxe-assign:focus,
+.btn-luxe-rubric:focus,
+.btn-luxe-delete:focus {
+    box-shadow: 0 0 0 3px rgba(114, 56, 61, 0.18);
+}
+/* Keep luxe button colors during click and focus */
+
+.btn-luxe-edit,
+.btn-luxe-assign,
+.btn-luxe-rubric,
+.btn-luxe-delete {
+    color: #FFFFFF !important;
+    transition: filter 0.15s ease;
+}
+
+.btn-luxe-edit:hover,
+.btn-luxe-assign:hover,
+.btn-luxe-rubric:hover,
+.btn-luxe-delete:hover {
+    color: #FFFFFF !important;
+    filter: brightness(0.88);
+}
+
+.btn-luxe-edit:focus,
+.btn-luxe-assign:focus,
+.btn-luxe-rubric:focus,
+.btn-luxe-delete:focus,
+.btn-luxe-edit:active,
+.btn-luxe-assign:active,
+.btn-luxe-rubric:active,
+.btn-luxe-delete:active {
+    color: #FFFFFF !important;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* Edit Examination Popup */
+
+.examination-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1055;
+    background: rgba(50, 45, 41, 0.65);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.examination-modal {
+    width: 100%;
+    max-width: 750px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #EFE9E1;
+    border: 1px solid #D1C7BD;
+    border-radius: 12px;
+    padding: 28px;
+    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.25);
+}
+
+.examination-modal h5 {
+    color: #72383D;
+}
+
+.examination-modal .form-control,
+.examination-modal .form-select {
+    background: #FAF7F2;
+    border-color: #D1C7BD;
+}
+
+@media (max-width: 576px) {
+    .examination-modal {
+        padding: 18px;
+    }
+}
+
+
+/* Force luxe colors in every button state */
+
+.btn-luxe-edit,
+.btn-luxe-edit:hover,
+.btn-luxe-edit:focus,
+.btn-luxe-edit:active {
+    background-color: #72383D !important;
+    border-color: #72383D !important;
+    color: #FFFFFF !important;
+}
+
+.btn-luxe-assign,
+.btn-luxe-assign:hover,
+.btn-luxe-assign:focus,
+.btn-luxe-assign:active {
+    background-color: #AC9C8D !important;
+    border-color: #AC9C8D !important;
+    color: #322D29 !important;
+}
+
+.btn-luxe-rubric,
+.btn-luxe-rubric:hover,
+.btn-luxe-rubric:focus,
+.btn-luxe-rubric:active {
+    background-color: #322D29 !important;
+    border-color: #322D29 !important;
+    color: #FFFFFF !important;
+}
+
+.btn-luxe-delete,
+.btn-luxe-delete:hover,
+.btn-luxe-delete:focus,
+.btn-luxe-delete:active {
+    background-color: #DC3545 !important;
+    border-color: #DC3545 !important;
+    color: #FFFFFF !important;
+}
+
+.btn-luxe-edit:focus,
+.btn-luxe-assign:focus,
+.btn-luxe-rubric:focus,
+.btn-luxe-delete:focus {
+    box-shadow: 0 0 0 3px rgba(114, 56, 61, 0.2) !important;
+}
+
+/* Examination status colors */
+
+.examination-status-select {
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.status-draft {
+    background-color: #D9D9D9 !important;
+    color: #322D29 !important;
+    border-color: #AC9C8D !important;
+}
+
+.status-slot-creation {
+    background-color: #D1C7BD !important;
+    color: #322D29 !important;
+    border-color: #AC9C8D !important;
+}
+
+.status-booking-open {
+    background-color: #DDE8D8 !important;
+    color: #315B35 !important;
+    border-color: #8FAF89 !important;
+}
+
+.status-closed {
+    background-color: #F2D9D9 !important;
+    color: #842D35 !important;
+    border-color: #C98787 !important;
+}
+
+.status-completed {
+    background-color: #72383D !important;
+    color: #FFFFFF !important;
+    border-color: #72383D !important;
+}
+
+/* Examination status dropdown colors */
+
+.form-select.status-draft {
+    background-color: #D9D9D9 !important;
+    color: #322D29 !important;
+}
+
+.form-select.status-slot-creation {
+    background-color: #AC9C8D !important;
+    color: #322D29 !important;
+}
+
+.form-select.status-booking-open {
+    background-color: #D1E7DD !important;
+    color: #146C43 !important;
+}
+
+.form-select.status-closed {
+    background-color: #F8D7DA !important;
+    color: #842029 !important;
+}
+
+.form-select.status-completed {
+    background-color: #72383D !important;
+    color: #FFFFFF !important;
+}
+
+/* Examination status badges in table */
+
+.status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.status-badge.status-draft {
+    background-color: #D9D9D9;
+    color: #322D29;
+}
+
+.status-badge.status-slot-creation {
+    background-color: #AC9C8D;
+    color: #322D29;
+}
+
+.status-badge.status-booking-open {
+    background-color: #D1E7DD;
+    color: #146C43;
+}
+
+.status-badge.status-closed {
+    background-color: #F8D7DA;
+    color: #842029;
+}
+
+.status-badge.status-completed {
+    background-color: #72383D;
+    color: #FFFFFF;
+}
+
+
+
+/* Luxe search and filter styling */
+.slots-search-panel {
+    min-height: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin-bottom: 24px;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.slots-search-panel .row {
+    margin-bottom: 0;
+}
+
+.slots-search-panel .form-control,
+.slots-search-panel .form-select {
+    height: 38px;
+    background-color: transparent !important;
+    border: 1px solid #D1C7BD;
+    border-radius: 5px;
+    color: #322D29;
+    box-shadow: none;
+}
+
+.slots-search-panel .form-control:focus,
+.slots-search-panel .form-select:focus {
+    border-color: #322D29;
+    box-shadow: 0 0 0 1px #322D29;
+}
+
+.slots-search-panel .form-label {
+    color: #322D29;
+    font-size: 14px;
+}
+
+.slots-search-panel .btn-primary {
+    height: 38px;
+    background-color: #72383D;
+    border-color: #72383D;
+    color: #FFFFFF;
+}
+
+.slots-search-panel .btn-primary:hover {
+    background-color: #5D2D32;
+    border-color: #5D2D32;
+}
+

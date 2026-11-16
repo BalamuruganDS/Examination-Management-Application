@@ -42,42 +42,214 @@
                 </div>
             </header>
 
+
             <!-- Dashboard Overview -->
             <section v-if="activeSection === 'dashboard'">
 
-                <h5 class="section-title">Overview</h5>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="section-title mb-0">Overview</h5>
 
-                <div class="row g-3">
+                    <button class="btn btn-outline-primary btn-sm" @click="refreshDashboard"
+                        :disabled="loadingDashboardStats">
+                        {{ loadingDashboardStats ? "Refreshing..." : "Refresh" }}
+                    </button>
+                </div>
+
+                <div v-if="loadingDashboardStats" class="text-muted py-3">
+                    Loading dashboard statistics...
+                </div>
+
+                <div v-else-if="dashboardStatsError" class="alert alert-danger">
+                    {{ dashboardStatsError }}
+                </div>
+
+                <div v-else class="row g-3">
 
                     <div class="col-md-6 col-xl-3">
                         <div class="stat-card">
                             <p>Total Courses</p>
-                            <h3>0</h3>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-xl-3">
-                        <div class="stat-card">
-                            <p>Total Examiners</p>
-                            <h3>0</h3>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 col-xl-3">
-                        <div class="stat-card">
-                            <p>Total Examinations</p>
-                            <h3>0</h3>
+                            <h3>{{ dashboardStats.total_courses }}</h3>
                         </div>
                     </div>
 
                     <div class="col-md-6 col-xl-3">
                         <div class="stat-card">
                             <p>Total Students</p>
-                            <h3>0</h3>
+                            <h3>{{ dashboardStats.total_students }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Total Examiners</p>
+                            <h3>{{ dashboardStats.total_examiners }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Total Examinations</p>
+                            <h3>{{ dashboardStats.total_examinations }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Total Bookings</p>
+                            <h3>{{ dashboardStats.total_bookings }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Completed Examinations</p>
+                            <h3>{{ dashboardStats.completed_examinations }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Pending Evaluations</p>
+                            <h3>{{ dashboardStats.pending_evaluations }}</h3>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-xl-3">
+                        <div class="stat-card">
+                            <p>Published Results</p>
+                            <h3>{{ dashboardStats.published_results }}</h3>
                         </div>
                     </div>
 
                 </div>
+
+                <!-- Upcoming Examinations -->
+                <div class="mt-4">
+                    <h5 class="section-title">Upcoming Examinations</h5>
+
+                    <div v-if="loadingDashboardOverview" class="text-muted py-2">
+                        Loading examination details...
+                    </div>
+
+                    <div v-else-if="dashboardOverviewError" class="text-danger">
+                        {{ dashboardOverviewError }}
+                    </div>
+
+                    <div v-else class="content-card">
+                        <div class="table-responsive">
+                            <table class="table table-hover examination-table">
+                                <thead>
+                                    <tr>
+                                        <th>Examination</th>
+                                        <th>Course</th>
+                                        <th>Date</th>
+                                        <th>Time From</th>
+                                        <th>Time To</th>
+                                        <th>Bookings</th>
+                                        <th>Capacity</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    <tr v-for="exam in dashboardOverview.upcoming_examinations" :key="exam.id">
+                                        <td>{{ exam.examination_name }}</td>
+                                        <td>{{ exam.course_name }}</td>
+                                        <td>{{ formatDate(exam.date) }}</td>
+                                        <td>{{ formatTime(exam.time_from) || "-" }}</td>
+                                        <td>{{ formatTime(exam.time_to) || "-" }}</td>
+                                        <td>{{ exam.bookings }}</td>
+                                        <td>{{ exam.capacity }}</td>
+                                    </tr>
+
+                                    <tr v-if="dashboardOverview.upcoming_examinations.length === 0">
+                                        <td colspan="7" class="text-center">
+                                            No upcoming examinations.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current Booking Period -->
+                <div class="mt-4">
+                    <h5 class="section-title">Examinations in Booking Period</h5>
+
+                    <div class="content-card">
+                        <div class="table-responsive">
+                            <table class="table table-hover examination-table">
+                                <thead>
+                                    <tr>
+                                        <th>Examination</th>
+                                        <th>Course</th>
+                                        <th>Date</th>
+                                        <th>Time From</th>
+                                        <th>Time To</th>
+                                        <th>Bookings</th>
+                                        <th>Capacity</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    <tr v-for="exam in dashboardOverview.booking_period_examinations" :key="exam.id">
+                                        <td>{{ exam.examination_name }}</td>
+                                        <td>{{ exam.course_name }}</td>
+                                        <td>{{ formatDate(exam.date) }}</td>
+                                        <td>{{ formatTime(exam.time_from) || "-" }}</td>
+                                        <td>{{ formatTime(exam.time_to) || "-" }}</td>
+                                        <td>{{ exam.bookings }}</td>
+                                        <td>{{ exam.capacity }}</td>
+                                    </tr>
+
+                                    <tr v-if="dashboardOverview.booking_period_examinations.length === 0">
+                                        <td colspan="7" class="text-center">
+                                            No examinations are currently accepting bookings.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pending Evaluations -->
+                <div class="mt-4">
+                    <h5 class="section-title">Pending Evaluations</h5>
+
+                    <div class="content-card">
+                        <div class="table-responsive">
+                            <table class="table table-hover examination-table">
+                                <thead>
+                                    <tr>
+                                        <th>Examination</th>
+                                        <th>Course</th>
+                                        <th>Total Attended</th>
+                                        <th>Evaluated</th>
+                                        <th>Pending</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    <tr v-for="exam in dashboardOverview.pending_evaluations" :key="exam.id">
+                                        <td>{{ exam.examination_name }}</td>
+                                        <td>{{ exam.course_name }}</td>
+                                        <td>{{ exam.total_attended }}</td>
+                                        <td>{{ exam.evaluated }}</td>
+                                        <td>{{ exam.pending }}</td>
+                                    </tr>
+
+                                    <tr v-if="dashboardOverview.pending_evaluations.length === 0">
+                                        <td colspan="5" class="text-center">
+                                            No pending evaluations.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
 
             </section>
 
@@ -91,7 +263,14 @@
                         + Add Course
                     </button>
                 </div>
-
+                <div class="slots-search-panel">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <input type="text" class="form-control" v-model="courseSearch"
+                                placeholder="Search by course code, name or description..." />
+                        </div>
+                    </div>
+                </div>
                 <div class="content-card">
 
                     <p v-if="loadingCourses">Loading courses...</p>
@@ -116,7 +295,7 @@
                             </thead>
 
                             <tbody>
-                                <tr v-for="course in courses" :key="course.id">
+                                <tr v-for="course in filteredCourses" :key="course.id">
 
                                     <td>{{ course.course_code }}</td>
                                     <td>{{ course.course_name }}</td>
@@ -141,9 +320,9 @@
 
                                 </tr>
 
-                                <tr v-if="courses.length === 0">
+                                <tr v-if="filteredCourses.length === 0">
                                     <td colspan="5" class="text-center">
-                                        No courses found.
+                                        No matching courses found.
                                     </td>
                                 </tr>
                             </tbody>
@@ -291,10 +470,6 @@
 
             </section>
 
-
-            <!-- Other Sections -->
-
-
             <!-- Examiner Management -->
             <section v-else-if="activeSection === 'examiners'">
 
@@ -305,7 +480,14 @@
                         + Add Examiner
                     </button>
                 </div>
-
+                <div class="slots-search-panel">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <input type="text" class="form-control" v-model="examinerSearch"
+                                placeholder="Search by examiner name, email or department..." />
+                        </div>
+                    </div>
+                </div>
                 <div class="content-card">
 
                     <p v-if="loadingExaminers">Loading examiners...</p>
@@ -330,7 +512,7 @@
                             </thead>
 
                             <tbody>
-                                <tr v-for="examiner in examiners" :key="examiner.id">
+                                <tr v-for="examiner in filteredExaminers" :key="examiner.id">
 
                                     <td>{{ examiner.name }}</td>
                                     <td>{{ examiner.email }}</td>
@@ -350,7 +532,7 @@
                                                 View
                                             </button>
 
-                                            <button class="btn btn-sm btn-primary" @click="deleteExaminer(examiner)">
+                                            <button class="btn btn-sm btn-danger" @click="deleteExaminer(examiner)">
                                                 Delete
                                             </button>
 
@@ -359,9 +541,9 @@
 
                                 </tr>
 
-                                <tr v-if="examiners.length === 0">
-                                    <td colspan="6" class="text-center">
-                                        No examiners found.
+                                <tr v-if="filteredExaminers.length === 0">
+                                    <td colspan="YOUR_COLUMN_COUNT" class="text-center">
+                                        No matching examiners found.
                                     </td>
                                 </tr>
                             </tbody>
@@ -539,18 +721,1225 @@
                     </div>
 
                 </div>
+            </section>
+
+
+            <section v-else-if="activeSection === 'examinations'">
+
+                <!-- EXAMINATIONS -->
+
+
+                <!-- Tabs -->
+                <div class="d-flex gap-2 mb-4">
+                    <button class="btn" :class="examinationTab === 'create' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="examinationTab = 'create'">
+                        Create Examination
+                    </button>
+
+                    <button class="btn" :class="examinationTab === 'list' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="examinationTab = 'list'; fetchExaminations()">
+                        Examination List
+                    </button>
+                </div>
+
+                <!-- CREATE EXAMINATION -->
+                <div v-if="examinationTab === 'create'">
+
+                    <h4 class="mb-3">Create Examination</h4>
+
+                    <form @submit.prevent="createExamination">
+
+                        <!-- Examination Information -->
+                        <div class="p-3 rounded mb-4" style="background: #EFE9E1;">
+                            <h5>Examination Information</h5>
+
+                            <div class="row g-3 mt-1">
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Course</label>
+                                    <select v-model="newExamination.course_id" class="form-select" required>
+                                        <option value="">Select Course</option>
+                                        <option v-for="course in courses" :key="course.id" :value="course.id">
+                                            {{ course.course_name }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Examination Name</label>
+                                    <input v-model="newExamination.examination_name" class="form-control" required />
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Examination Type</label>
+                                    <select v-model="newExamination.examination_type" class="form-select" required>
+                                        <option value="Viva">Viva</option>
+                                        <option value="Practical">Practical</option>
+                                        <option value="Project Demo">Project Demo</option>
+                                        <option value="Assessment">Assessment</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Duration (Minutes)</label>
+                                    <input type="number" v-model.number="newExamination.duration" class="form-control"
+                                        min="1" required />
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Maximum Marks</label>
+                                    <input type="number" v-model.number="newExamination.maximum_marks"
+                                        class="form-control" min="1" required />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Examination Date</label>
+                                    <input type="date" v-model="newExamination.examination_date" class="form-control"
+                                        required />
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- Slot Creation Timeline -->
+                        <div class="p-3 rounded mb-4" style="background: #EFE9E1;">
+                            <h5>Slot Creation Timeline</h5>
+
+                            <div class="row g-3 mt-1">
+                                <div class="col-md-6">
+                                    <label class="form-label">Start Date & Time</label>
+                                    <input type="datetime-local" v-model="newExamination.slot_creation_start"
+                                        class="form-control" required />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">End Date & Time</label>
+                                    <input type="datetime-local" v-model="newExamination.slot_creation_end"
+                                        class="form-control" required />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Slot Booking Timeline -->
+                        <div class="p-3 rounded mb-4" style="background: #EFE9E1;">
+                            <h5>Slot Booking Timeline</h5>
+
+                            <div class="row g-3 mt-1">
+                                <div class="col-md-6">
+                                    <label class="form-label">Start Date & Time</label>
+                                    <input type="datetime-local" v-model="newExamination.slot_booking_start"
+                                        class="form-control" required />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">End Date & Time</label>
+                                    <input type="datetime-local" v-model="newExamination.slot_booking_end"
+                                        class="form-control" required />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="addExaminationError" class="alert alert-danger">
+                            {{ addExaminationError }}
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" :disabled="savingExamination">
+                            {{ savingExamination ? 'Creating...' : 'Create Examination' }}
+                        </button>
+
+                    </form>
+                </div>
+
+                <!-- EXAMINATION LIST -->
+                <div v-if="examinationTab === 'list'">
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4>Examination Management</h4>
+
+                        <button class="btn btn-primary" @click="examinationTab = 'create'">
+                            Add Examination
+                        </button>
+                    </div>
+
+                    <div v-if="loadingExaminations" class="text-center p-4">
+                        Loading examinations...
+                    </div>
+
+                    <div v-else>
+
+
+                        <!-- DRAFT EXAMINATIONS -->
+                        <div class="mb-5">
+                            <h5 class="mb-3">Draft Examinations</h5>
+
+                            <div v-if="draftExaminations.length === 0" class="text-center p-4 border rounded">
+                                No draft examinations found.
+                            </div>
+
+                            <div v-else class="table-responsive">
+                                <table class="table table-hover align-middle">
+
+                                    <thead>
+                                        <tr>
+                                            <th>Course</th>
+                                            <th>Examination</th>
+                                            <th>Type</th>
+                                            <th>Examination Date</th>
+                                            <th>Duration</th>
+                                            <th>Maximum Marks</th>
+                                            <th>Examiners</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+                                        <tr v-for="exam in draftExaminations" :key="exam.id">
+                                            <td>{{ exam.course_name }}</td>
+                                            <td>{{ exam.examination_name }}</td>
+                                            <td>{{ exam.examination_type }}</td>
+                                            <td>{{ exam.examination_date || 'Not set' }}</td>
+                                            <td>{{ exam.duration }} min</td>
+                                            <td>{{ exam.maximum_marks }}</td>
+
+                                            <td>
+                                                <span v-if="exam.examiners && exam.examiners.length">
+                                                    {{exam.examiners.map(e => e.name).join(', ')}}
+                                                </span>
+                                                <span v-else>Not assigned</span>
+                                            </td>
+
+                                            <td>
+                                                <span :class="['status-badge', statusClass(exam.examination_status)]">
+                                                    {{ exam.examination_status }}
+                                                </span>
+
+                                            </td>
+
+                                            <td>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <button class="btn btn-sm btn-luxe-edit"
+                                                        @click="openEditExamination(exam)">
+                                                        Edit
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-assign"
+                                                        @click="openAssignExaminer(exam)">
+                                                        Assign Examiner
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-rubric"
+                                                        @click="openManageRubrics(exam)">
+                                                        Rubrics
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-delete"
+                                                        @click="deleteExamination(exam)">
+                                                        Delete
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Examination Search and Phase Filter -->
+                        <div class="slots-search-panel">
+                            <div class="row g-3 align-items-center">
+
+                                <!-- Search -->
+                                <div class="col-md-7">
+                                    <input type="text" class="form-control" v-model="examinationSearch"
+                                        placeholder="Search by course or examination name..." />
+                                </div>
+
+                                <!-- Phase Filter -->
+                                <div class="col-md-5">
+                                    <select class="form-select" v-model="selectedExaminationPhase">
+                                        <option value="All">All Phases</option>
+                                       
+                                        <option value="Pre-Slot Creation">
+                                            Pre-Slot Creation
+                                        </option>
+                                        <option value="Slot Creation">Slot Creation</option>
+                                        <option value="Between Phases">Between Phases</option>
+                                        <option value="Booking Period">Booking Period</option>
+                                        
+                                    </select>
+                                </div>
+
+                            </div>
+                        </div>
+
+
+                        <!-- OTHER EXAMINATIONS -->
+                        <div>
+                            <h5 class="mb-3">Pushed Examinations</h5>
+
+                            <div v-if="onGoingexaminations.length === 0" class="text-center p-4 border rounded">
+                                No pushed examinations found.
+                            </div>
+
+                            <div v-else class="table-responsive">
+                                <table class="table table-hover align-middle">
+
+                                    <thead>
+                                        <tr>
+                                            <th>Course</th>
+                                            <th>Examination</th>
+                                            <th>Type</th>
+                                            <th>Examination Date</th>
+                                            <th>Duration</th>
+                                            <th>Maximum Marks</th>
+                                            <th>Examiners</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+                                        <tr v-for="exam in onGoingexaminations" :key="exam.id">
+                                            <td>{{ exam.course_name }}</td>
+                                            <td>{{ exam.examination_name }}</td>
+                                            <td>{{ exam.examination_type }}</td>
+                                            <td>{{ exam.examination_date || 'Not set' }}</td>
+                                            <td>{{ exam.duration }} min</td>
+                                            <td>{{ exam.maximum_marks }}</td>
+
+                                            <td>
+                                                <span v-if="exam.examiners && exam.examiners.length">
+                                                    {{exam.examiners.map(e => e.name).join(', ')}}
+                                                </span>
+                                                <span v-else>Not assigned</span>
+                                            </td>
+
+                                            <td>
+                                                <span :class="['status-badge', statusClass(exam.phase)]">
+                                                    {{ exam.phase }}
+                                                </span>
+                                            </td>
+
+                                            <td>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <button class="btn btn-sm btn-luxe-edit"
+                                                        @click="openEditExamination(exam)">
+                                                        Edit
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-assign"
+                                                        @click="openAssignExaminer(exam)">
+                                                        Assign Examiner
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-rubric"
+                                                        @click="openManageRubrics(exam)">
+                                                        Rubrics
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-luxe-delete"
+                                                        @click="deleteExamination(exam)">
+                                                        Delete
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- EDIT EXAMINATION POPUP -->
+                <div v-if="showEditExaminationModal" class="examination-modal-overlay"
+                    @click.self="closeEditExaminationModal">
+
+                    <div class="examination-modal">
+
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h5 class="mb-0">Edit Examination</h5>
+
+                            <button type="button" class="btn-close" @click="closeEditExaminationModal">
+                            </button>
+                        </div>
+
+                        <form @submit.prevent="updateExamination">
+
+                            <div class="row g-3">
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Course</label>
+                                    <select v-model="editExaminationData.course_id" class="form-select" required>
+                                        <option v-for="course in courses" :key="course.id" :value="course.id">
+                                            {{ course.course_name }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Examination Name</label>
+                                    <input v-model="editExaminationData.examination_name" class="form-control" required>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Type</label>
+                                    <select v-model="editExaminationData.examination_type" class="form-select">
+                                        <option>Viva</option>
+                                        <option>Practical</option>
+                                        <option>Project Demo</option>
+                                        <option>Assessment</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Duration</label>
+                                    <input type="number" min="1" v-model.number="editExaminationData.duration"
+                                        class="form-control" required>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label">Maximum Marks</label>
+                                    <input type="number" min="1" v-model.number="editExaminationData.maximum_marks"
+                                        class="form-control" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Examination Date</label>
+                                    <input type="date" v-model="editExaminationData.examination_date"
+                                        class="form-control" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Examination Status</label>
+
+                                    <select v-model="editExaminationData.examination_status"
+                                        :class="['form-select', statusClass(editExaminationData.examination_status)]"
+                                        required>
+                                        <option value="Draft">Draft</option>
+                                        <option value="Slot Creation">Slot Creation</option>
+                                        <option value="Booking Open">Booking Open</option>
+                                        <option value="Closed">Closed</option>
+                                        <option value="Completed">Completed</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Slot Creation Start</label>
+                                    <input type="datetime-local" v-model="editExaminationData.slot_creation_start"
+                                        class="form-control" required>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Slot Creation End</label>
+                                    <input type="datetime-local" v-model="editExaminationData.slot_creation_end"
+                                        class="form-control" required>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Booking Start</label>
+                                    <input type="datetime-local" v-model="editExaminationData.slot_booking_start"
+                                        class="form-control" required>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Booking End</label>
+                                    <input type="datetime-local" v-model="editExaminationData.slot_booking_end"
+                                        class="form-control" required>
+                                </div>
+
+                            </div>
+
+                            <div v-if="editExaminationError" class="alert alert-danger mt-3">
+                                {{ editExaminationError }}
+                            </div>
+
+                            <div class="d-flex justify-content-end gap-2 mt-4">
+                                <button type="button" class="btn btn-luxe-muted" @click="closeEditExaminationModal">
+                                    Cancel
+                                </button>
+
+                                <button type="submit" class="btn btn-luxe-edit" :disabled="updatingExamination">
+                                    {{ updatingExamination ? 'Updating...' : 'Save Changes' }}
+                                </button>
+                            </div>
+
+                        </form>
+                    </div>
+                </div>
+                <!-- ASSIGN EXAMINER POPUP -->
+                <div v-if="showAssignExaminerModal" class="examination-modal-overlay"
+                    @click.self="showAssignExaminerModal = false">
+                    <div class="examination-modal">
+
+                        <div class="d-flex justify-content-between mb-4">
+                            <h5>Assign Examiners</h5>
+
+                            <button type="button" class="btn-close" @click="showAssignExaminerModal = false"></button>
+                        </div>
+
+                        <p>
+                            Examination:
+                            <strong>{{ selectedExamination?.examination_name }}</strong>
+                        </p>
+
+                        <div v-if="examiners.length === 0" class="alert alert-warning">
+                            No examiners available.
+                        </div>
+
+                        <div v-for="examiner in examiners" :key="examiner.id" class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" :id="'assign-' + examiner.id"
+                                :value="examiner.id" v-model="selectedExaminerIds">
+
+                            <label class="form-check-label" :for="'assign-' + examiner.id">
+                                {{ examiner.name }} ({{ examiner.email }})
+                            </label>
+                        </div>
+
+                        <div v-if="assignExaminerError" class="alert alert-danger">
+                            {{ assignExaminerError }}
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 mt-4">
+                            <button class="btn btn-luxe-muted" @click="showAssignExaminerModal = false">
+                                Cancel
+                            </button>
+
+                            <button class="btn btn-luxe-assign" @click="saveExaminerAssignment"
+                                :disabled="savingExaminerAssignment">
+                                {{ savingExaminerAssignment ? 'Saving...' : 'Save Assignment' }}
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+                <!-- MANAGE RUBRICS POPUP -->
+                <div v-if="showRubricsModal" class="examination-modal-overlay" @click.self="showRubricsModal = false">
+                    <div class="examination-modal">
+
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5>Manage Rubrics</h5>
+
+                            <button type="button" class="btn-close" @click="showRubricsModal = false"></button>
+                        </div>
+
+                        <p>
+                            Examination:
+                            <strong>{{ rubricExamination?.examination_name }}</strong>
+                        </p>
+
+                        <p>
+                            Maximum Marks:
+                            <strong>{{ rubricExamination?.maximum_marks }}</strong>
+                        </p>
+
+                        <div v-for="(rubric, index) in rubricItems" :key="index" class="border rounded p-3 mb-3">
+                            <div class="d-flex justify-content-between mb-2">
+                                <strong>Criterion {{ index + 1 }}</strong>
+
+                                <button type="button" class="btn btn-sm btn-danger" @click="removeRubric(index)">
+                                    Remove
+                                </button>
+                            </div>
+
+                            <div class="row g-2">
+
+                                <div class="col-md-6">
+                                    <label class="form-label">Criterion Name</label>
+                                    <input v-model="rubric.criterion_name" type="text" class="form-control"
+                                        placeholder="Enter criterion name">
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="form-label">Maximum Marks</label>
+                                    <input v-model.number="rubric.maximum_marks" type="number" min="0"
+                                        class="form-control">
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="form-label">Weightage (%)</label>
+                                    <input v-model.number="rubric.weightage" type="number" min="0" max="100"
+                                        class="form-control">
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label">Description</label>
+                                    <textarea v-model="rubric.description" class="form-control" rows="2"
+                                        placeholder="Describe this criterion"></textarea>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <button type="button" class="btn btn-luxe-assign mb-3" @click="addRubric">
+                            + Add Criterion
+                        </button>
+
+                        <div v-if="rubricError" class="alert alert-danger">
+                            {{ rubricError }}
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-luxe-muted" @click="showRubricsModal = false">
+                                Cancel
+                            </button>
+
+                            <button type="button" class="btn btn-luxe-rubric" @click="saveRubrics"
+                                :disabled="savingRubrics">
+                                {{ savingRubrics ? "Saving..." : "Save Rubrics" }}
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
 
 
 
+
+
+                <!-- BOOKING DETAILS MODAL -->
+                <div v-if="showBookingDetailsModal && selectedBooking">
+                    <div class="modal-backdrop show"></div>
+
+                    <div class="modal d-block" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+
+                                <div class="modal-header">
+                                    <h5>Booking Details</h5>
+                                    <button class="btn-close" @click="showBookingDetailsModal = false"></button>
+                                </div>
+
+                                <div class="modal-body">
+                                    <p><strong>Student:</strong> {{ selectedBooking.student_name }}</p>
+                                    <p><strong>Email:</strong> {{ selectedBooking.student_email }}</p>
+                                    <p><strong>Examination:</strong> {{ selectedBooking.examination_name }}</p>
+                                    <p><strong>Course:</strong> {{ selectedBooking.course_name }}</p>
+                                    <p><strong>Examiner:</strong> {{ selectedBooking.examiner_name }}</p>
+                                    <p><strong>Date:</strong> {{ formatDate(selectedBooking.date) }}</p>
+                                    <p><strong>Time:</strong> {{ formatTime(selectedBooking.start_time) }} - {{
+                                        selectedBooking.end_time }}</p>
+                                    <p><strong>Status:</strong> {{ selectedBooking.status }}</p>
+
+                                    <hr>
+                                    <h6>Booking History</h6>
+
+                                    <div v-if="selectedBooking.history.length === 0">
+                                        No changes recorded.
+                                    </div>
+
+                                    <div v-for="(item, index) in selectedBooking.history" :key="index">
+                                        {{ item.action }} —
+                                        {{ item.changed_at }}
+                                    </div>
+                                </div>
+
+                                <div class="modal-footer">
+                                    <button class="btn btn-secondary" @click="showBookingDetailsModal = false">
+                                        Close
+                                    </button>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- RESCHEDULE MODAL -->
+                <div v-if="showRescheduleModal">
+                    <div class="modal-backdrop show"></div>
+
+                    <div class="modal d-block" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+
+                                <form @submit.prevent="rescheduleBooking">
+
+                                    <div class="modal-header">
+                                        <h5>Reschedule Booking</h5>
+                                        <button type="button" class="btn-close"
+                                            @click="showRescheduleModal = false"></button>
+                                    </div>
+
+                                    <div class="modal-body">
+
+                                        <p>
+                                            Student:
+                                            <strong>{{ selectedBooking.student_name }}</strong>
+                                        </p>
+
+                                        <label class="form-label">Select New Slot</label>
+
+                                        <select class="form-select" v-model="newSlotId" required>
+                                            <option value="">Choose a slot</option>
+
+                                            <option v-for="slot in availableSlots" :key="slot.id" :value="slot.id">
+
+                                                {{ formatDate(slot.date) }} |
+                                                {{ formatTime(slot.start_time) }} - {{ formatTime(slot.end_time) }} |
+                                                {{ slot.examiner_name }} |
+                                                {{ slot.available_seats }} seats available
+
+                                            </option>
+                                        </select>
+
+                                        <p v-if="availableSlots.length === 0" class="text-muted mt-2">
+                                            No alternative slots are available.
+                                        </p>
+
+                                        <p v-if="actionError" class="text-danger mt-2">
+                                            {{ actionError }}
+                                        </p>
+
+                                    </div>
+
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary"
+                                            @click="showRescheduleModal = false">
+                                            Cancel
+                                        </button>
+
+                                        <button type="submit" class="btn btn-primary"
+                                            :disabled="savingAction || availableSlots.length === 0">
+                                            {{ savingAction ? "Saving..." : "Confirm Reschedule" }}
+                                        </button>
+                                    </div>
+
+                                </form>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
             </section>
 
 
+
+
+
+
+            <!-- SLOTS & BOOKINGS -->
+            <section v-else-if="activeSection === 'slots'">
+
+                <!-- TABS -->
+                <div class="d-flex gap-2 mb-4 flex-wrap">
+
+                    <button class="btn" :class="slotTab === 'slots' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="slotTab = 'slots'; fetchSlots('active')">
+                        Manage Slots
+                    </button>
+
+                    <button class="btn" :class="slotTab === 'bookings' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="slotTab = 'bookings'; fetchBookings('active')">
+                        Student Bookings
+                    </button>
+
+                    <button class="btn" :class="slotTab === 'bookingHistory' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="slotTab = 'bookingHistory'; fetchBookings('history')">
+                        Student Booking History
+                    </button>
+
+                    <button class="btn" :class="slotTab === 'slotHistory' ? 'btn-primary' : 'btn-outline-secondary'"
+                        @click="slotTab = 'slotHistory'; fetchSlots('history')">
+                        Slot History
+                    </button>
+
+                </div>
+
+                <!-- MANAGE SLOTS / SLOT HISTORY -->
+                <div v-if="slotTab === 'slots' || slotTab === 'slotHistory'">
+
+                    <h4 class="mb-3">
+                        {{ slotTab === 'slots' ? 'Manage Slots' : 'Slot History' }}
+                    </h4>
+
+                    <!-- SEARCH AND FILTER -->
+                    <div class="slots-search-panel">
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+                                <label class="form-label">Search</label>
+                                <input type="text" class="form-control" v-model="slotSearch" @keyup.enter="searchSlots"
+                                    placeholder="Search examination or examiner">
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label">Slot Status</label>
+                                <select class="form-select" v-model="slotStatus">
+                                    <option value="">All Statuses</option>
+                                    <option value="Available">Available</option>
+                                    <option value="Full">Full</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                    <option value="Completed">Completed</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-2 d-flex align-items-end">
+                                <button class="btn btn-primary w-100" @click="searchSlots">
+                                    Search
+                                </button>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- LOADING -->
+                    <div v-if="loadingSlots" class="text-center p-4">
+                        Loading slots...
+                    </div>
+
+                    <!-- ERROR -->
+                    <div v-else-if="slotError" class="alert alert-danger">
+                        {{ slotError }}
+                    </div>
+
+                    <!-- SLOT TABLE -->
+                    <div v-else class="content-card table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead>
+                                <tr>
+                                    <th>Examination</th>
+                                    <th>Course</th>
+                                    <th>Examiner</th>
+                                    <th>Date</th>
+                                    <th>Time</th>
+                                    <th>Capacity</th>
+                                    <th>Available Seats</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <tr v-for="slot in slots" :key="slot.id">
+
+                                    <td>{{ slot.examination_name }}</td>
+                                    <td>{{ slot.course_name }}</td>
+                                    <td>{{ slot.examiner_name }}</td>
+                                    <td>{{ formatDate(slot.date) }}</td>
+
+                                    <td>
+                                        {{ formatTime(slot.start_time) }} -
+                                        {{ formatTime(slot.end_time) }}
+                                    </td>
+
+                                    <td>{{ slot.maximum_student_capacity }}</td>
+                                    <td>{{ slot.available_seats }}</td>
+
+                                    <td>
+                                        <span class="badge" :class="{
+                                            'bg-success': slot.status === 'Available',
+                                            'bg-danger': slot.status === 'Full',
+                                            'bg-secondary': slot.status === 'Cancelled',
+                                            'bg-dark': slot.status === 'Completed'
+                                        }">
+                                            {{ slot.status }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary me-2"
+                                            @click.stop="viewSlot(slot)">
+                                            View
+                                        </button>
+
+                                        <button v-if="slotTab === 'slots'" class="btn btn-sm btn-outline-danger"
+                                            :disabled="slot.status === 'Cancelled' || slot.status === 'Completed'"
+                                            @click="cancelSlot(slot)">
+                                            Cancel
+                                        </button>
+                                    </td>
+
+                                </tr>
+
+                                <tr v-if="slots.length === 0">
+                                    <td colspan="9" class="text-center py-4">
+                                        No examination slots found.
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+                    </div>
+
+                </div>
+
+                <!-- STUDENT BOOKINGS / BOOKING HISTORY -->
+                <div v-else-if="slotTab === 'bookings' || slotTab === 'bookingHistory'">
+
+                    <h4 class="mb-3">
+                        {{ slotTab === 'bookings' ? 'Student Bookings' : 'Student Booking History' }}
+                    </h4>
+
+                    <div v-if="loadingBookings" class="text-center p-4">
+                        Loading bookings...
+                    </div>
+
+                    <div v-else-if="bookingError" class="alert alert-danger">
+                        {{ bookingError }}
+                    </div>
+
+                    <div v-else class="content-card table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Student ID</th>
+                                    <th>Examination</th>
+                                    <th>Course</th>
+                                    <th>Examiner</th>
+                                    <th>Date</th>
+                                    <th>Time</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <tr v-for="booking in bookings" :key="booking.id">
+
+                                    <td>{{ booking.student_name }}</td>
+                                    <td>{{ booking.student_roll_number || booking.student_id }}</td>
+                                    <td>{{ booking.examination_name }}</td>
+                                    <td>{{ booking.course_name }}</td>
+                                    <td>{{ booking.examiner_name }}</td>
+                                    <td>{{ formatDate(booking.date) }}</td>
+
+                                    <td>
+                                        {{ formatTime(booking.start_time) }} -
+                                        {{ formatTime(booking.end_time) }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge" :class="booking.booking_status === 'Cancelled'
+                                            ? 'bg-secondary'
+                                            : 'bg-success'">
+                                            {{ booking.booking_status }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary me-2"
+                                            @click="viewBooking(booking)">
+                                            View
+                                        </button>
+
+                                        <template v-if="slotTab === 'bookings'">
+
+                                            <button class="btn btn-sm btn-outline-secondary me-2"
+                                                :disabled="booking.booking_status !== 'Booked'"
+                                                @click="openReschedule(booking)">
+                                                Reschedule
+                                            </button>
+
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                :disabled="booking.booking_status !== 'Booked'"
+                                                @click="cancelBooking(booking)">
+                                                Cancel
+                                            </button>
+
+                                        </template>
+                                    </td>
+
+                                </tr>
+
+                                <tr v-if="bookings.length === 0">
+                                    <td colspan="9" class="text-center py-4">
+                                        No student bookings found.
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- GLOBAL SLOT DETAILS MODAL -->
+            <div v-if="showSlotDetailsModal && selectedSlot">
+
+                <div class="modal-backdrop show"></div>
+
+                <div class="modal d-block" tabindex="-1">
+                    <div class="modal-dialog modal-dialog-centered modal-lg">
+                        <div class="modal-content">
+
+                            <div class="modal-header">
+                                <h5 class="modal-title">Slot Details</h5>
+
+                                <button type="button" class="btn-close" @click="showSlotDetailsModal = false"></button>
+                            </div>
+
+                            <div class="modal-body">
+
+                                <p><strong>Examination:</strong> {{ selectedSlot.examination_name }}</p>
+                                <p><strong>Course:</strong> {{ selectedSlot.course_name }}</p>
+                                <p><strong>Examiner:</strong> {{ selectedSlot.examiner_name }}</p>
+                                <p><strong>Date:</strong> {{ selectedSlot.date }}</p>
+
+                                <p>
+                                    <strong>Time:</strong>
+                                    {{ selectedSlot.start_time }} - {{ selectedSlot.end_time }}
+                                </p>
+
+                                <p><strong>Capacity:</strong> {{ selectedSlot.maximum_student_capacity }}</p>
+                                <p><strong>Available Seats:</strong> {{ selectedSlot.available_seats }}</p>
+                                <p><strong>Status:</strong> {{ selectedSlot.status }}</p>
+
+                                <hr>
+
+                                <h6>Student Bookings</h6>
+
+                                <p v-if="!selectedSlot.bookings || selectedSlot.bookings.length === 0">
+                                    No bookings found.
+                                </p>
+
+                                <div v-for="booking in selectedSlot.bookings" :key="booking.id"
+                                    class="border-bottom py-2">
+                                    {{ booking.student_name }} — {{ booking.status }}
+                                </div>
+
+                            </div>
+
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" @click="showSlotDetailsModal = false">
+                                    Close
+                                </button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ADMIN RESULTS -->
+            <section v-else-if="activeSection === 'results'">
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h5>Evaluation Review</h5>
+                        <p class="text-muted mb-0">
+                            Review examiner evaluations and publish student results.
+                        </p>
+                    </div>
+
+                    <button class="btn btn-outline-primary" type="button" @click="fetchResults"
+                        :disabled="loadingResults">
+                        {{ loadingResults ? "Refreshing..." : "Refresh" }}
+                    </button>
+                </div>
+
+                <div class="content-card">
+
+                    <div v-if="loadingResults" class="text-center py-4">
+                        Loading evaluations...
+                    </div>
+
+                    <div v-else-if="resultsError" class="alert alert-danger">
+                        {{ resultsError }}
+                    </div>
+
+                    <div v-else-if="results.length === 0" class="text-center py-5">
+                        <h6>No evaluations found</h6>
+                        <p class="text-muted mb-0">
+                            Evaluations submitted by Examiners will appear here.
+                        </p>
+                    </div>
+
+                    <div v-else class="table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Examination</th>
+                                    <th>Examiner</th>
+                                    <th>Date</th>
+                                    <th>Marks</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <tr v-for="result in results" :key="result.id">
+
+                                    <td>
+                                        <strong>{{ result.student_name }}</strong>
+                                        <small class="d-block text-muted">
+                                            {{ result.roll_number }}
+                                        </small>
+                                    </td>
+
+                                    <td>
+                                        {{ result.examination_name }}
+                                        <small class="d-block text-muted">
+                                            {{ result.course_name }}
+                                        </small>
+                                    </td>
+
+                                    <td>{{ result.examiner_name }}</td>
+
+                                    <td>{{ result.date }}</td>
+
+                                    <td>
+                                        {{ result.total_marks }} /
+                                        {{ result.maximum_marks }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge" :class="result.status === 'Published'
+                                            ? 'bg-success'
+                                            : 'bg-warning text-dark'">
+                                            {{ result.status }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-primary me-2"
+                                            @click="reviewEvaluation(result)">
+                                            Review
+                                        </button>
+
+                                        <button v-if="result.status === 'Evaluated'" type="button"
+                                            class="btn btn-sm btn-success" :disabled="publishingResultId === result.id"
+                                            @click="publishResult(result)">
+                                            {{
+                                                publishingResultId === result.id
+                                                    ? "Publishing..."
+                                                    : "Publish"
+                                            }}
+                                        </button>
+                                    </td>
+
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+                <!-- Evaluation Details -->
+                <div v-if="selectedEvaluation" class="content-card mt-4">
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5>Evaluation Details</h5>
+
+                        <button type="button" class="btn-close" aria-label="Close"
+                            @click="selectedEvaluation = null"></button>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+
+                        <div class="col-md-6">
+                            <strong>Student:</strong>
+                            {{ selectedEvaluation.student_name }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Roll Number:</strong>
+                            {{ selectedEvaluation.roll_number || "N/A" }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Examination:</strong>
+                            {{ selectedEvaluation.examination_name }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Examiner:</strong>
+                            {{ selectedEvaluation.examiner_name }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Total Marks:</strong>
+                            {{ selectedEvaluation.total_marks }} /
+                            {{ selectedEvaluation.maximum_marks }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <strong>Status:</strong>
+                            {{ selectedEvaluation.status }}
+                        </div>
+
+                    </div>
+
+                    <hr>
+
+                    <h6>Rubric-wise Evaluation</h6>
+
+                    <div class="table-responsive">
+
+                        <table class="table table-bordered align-middle">
+
+                            <thead>
+                                <tr>
+                                    <th>Criterion</th>
+                                    <th>Marks Awarded</th>
+                                    <th>Maximum Marks</th>
+                                    <th>Weightage</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <tr v-for="(item, index) in selectedEvaluation.criteria" :key="index">
+                                    <td>{{ item.criterion_name }}</td>
+                                    <td>{{ item.marks_awarded }}</td>
+                                    <td>{{ item.maximum_marks }}</td>
+                                    <td>{{ item.weightage }}</td>
+                                </tr>
+
+                                <tr v-if="!selectedEvaluation.criteria ||
+                                    selectedEvaluation.criteria.length === 0">
+                                    <td colspan="4" class="text-center text-muted">
+                                        No rubric details available.
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    <div class="mt-3">
+                        <strong>Examiner Remarks</strong>
+
+                        <p class="text-muted mt-2">
+                            {{ selectedEvaluation.remarks || "No remarks provided." }}
+                        </p>
+                    </div>
+
+                </div>
+
+            </section>
 
             <section v-else class="content-card">
                 <h5>{{ currentTitle }}</h5>
                 <p>This section will be developed next.</p>
             </section>
+
+
 
         </main>
 
@@ -580,8 +1969,33 @@ export default {
         return {
             activeSection: "dashboard",
 
+            dashboardStats: {
+                total_courses: 0,
+                total_students: 0,
+                total_examiners: 0,
+                total_examinations: 0,
+                total_bookings: 0,
+                completed_examinations: 0,
+                pending_evaluations: 0,
+                published_results: 0
+            },
+
+            loadingDashboardStats: false,
+            dashboardStatsError: "",
+
+            dashboardOverview: {
+                upcoming_examinations: [],
+                booking_period_examinations: [],
+                pending_evaluations: []
+            },
+
+            loadingDashboardOverview: false,
+            dashboardOverviewError: "",
+
+
             // Course list
             courses: [],
+            courseSearch: "",
             loadingCourses: false,
             courseError: "",
 
@@ -600,6 +2014,7 @@ export default {
             showEditCourseModal: false,
             updatingCourse: false,
             editCourseError: "",
+            examinerSearch: "",
 
             editCourseData: {
                 id: null,
@@ -619,13 +2034,16 @@ export default {
 
                 { id: "slots", label: "Slots & Bookings" },
                 { id: "results", label: "Results" },
-                { id: "annoncement", label: "Annoncement" },
                 { id: "reports", label: "Reports" }
             ],
             // Examiner list
             examiners: [],
             loadingExaminers: false,
             examinerError: "",
+            // Examination page navigation
+            examinationTab: "create",
+            examinationStep: 1,
+            description: "",
 
 
             // Add Examiner
@@ -656,11 +2074,104 @@ export default {
                 password: "",
                 contact_details: "",
                 department: ""
-            }
+            },
+            // Examination list
+            examinations: [],
+            examinationSearch: "",
+            selectedExaminationPhase: "All",
+            loadingExaminations: false,
+            examinationError: "",
+
+            // Add Examination
+
+            savingExamination: false,
+            addExaminationError: "",
+
+            newExamination: {
+                course_id: "",
+                examination_name: "",
+                examination_type: "Viva",
+                duration: 60,
+                maximum_marks: 100,
+                slot_creation_start: "",
+                slot_creation_end: "",
+                slot_booking_start: "",
+                slot_booking_end: ""
+            },
+
+            // Edit Examination
+            showEditExaminationModal: false,
+            updatingExamination: false,
+            editExaminationError: "",
+
+            editExaminationData: {
+                id: null,
+                course_id: "",
+                examination_name: "",
+                examination_type: "Viva",
+                duration: 60,
+                maximum_marks: 100,
+                examination_date: "",
+                slot_creation_start: "",
+                slot_creation_end: "",
+                slot_booking_start: "",
+                slot_booking_end: "",
+                examination_status: "Draft"
+            },
+
+            // Examiner assignment
+            showAssignExaminerModal: false,
+            selectedExamination: null,
+            selectedExaminerIds: [],
+            savingExaminerAssignment: false,
+            assignExaminerError: "",
+
+            // Manage Rubrics
+            showRubricsModal: false,
+            rubricExamination: null,
+            rubricItems: [],
+            savingRubrics: false,
+            rubricError: "",
+
+            // Slots & Bookings
+            slotTab: "slots",
+
+            slots: [],
+            loadingSlots: false,
+            slotError: "",
+            slotSearch: "",
+            slotStatus: "",
+
+            bookings: [],
+            loadingBookings: false,
+            bookingError: "",
+
+            // Slot and booking actions
+            selectedSlot: null,
+            selectedBooking: null,
+
+            showSlotDetailsModal: false,
+            showBookingDetailsModal: false,
+            showRescheduleModal: false,
+
+            availableSlots: [],
+            newSlotId: "",
+
+            actionError: "",
+            savingAction: false,
+
+            // Admin Results
+            results: [],
+            loadingResults: false,
+            resultsError: "",
+
+            selectedEvaluation: null,
+            publishingResultId: null,
         };
     },
-
-
+    mounted() {
+        this.refreshDashboard();
+    },
     computed: {
         currentTitle() {
             const item = this.menuItems.find(
@@ -668,7 +2179,58 @@ export default {
             );
 
             return item ? item.label : "Dashboard";
+        },
+
+
+        filteredCourses() {
+            const search = this.courseSearch.toLowerCase().trim();
+
+            return this.courses.filter(course =>
+                (course.course_code || "").toLowerCase().includes(search) ||
+                (course.course_name || "").toLowerCase().includes(search) ||
+                (course.description || "").toLowerCase().includes(search)
+            );
+        },
+        filteredExaminers() {
+            const search = this.examinerSearch.toLowerCase().trim();
+
+            return this.examiners.filter(examiner =>
+                (examiner.name || "").toLowerCase().includes(search) ||
+                (examiner.email || "").toLowerCase().includes(search) ||
+                (examiner.department || "").toLowerCase().includes(search)
+            );
+        },
+        filteredExaminations() {
+            return this.examinations.filter(exam => {
+                const search = this.examinationSearch.toLowerCase();
+
+                const matchesSearch =
+                    (exam.course_name || "").toLowerCase().includes(search) ||
+                    (exam.course_code || "").toLowerCase().includes(search) ||
+                    (exam.examination_name || "").toLowerCase().includes(search);
+
+                const phase = exam.phase || exam.examination_status;
+
+                const matchesPhase =
+                    this.selectedExaminationPhase === "All" ||
+                    phase === this.selectedExaminationPhase;
+
+                return matchesSearch && matchesPhase;
+            });
+        },
+
+        draftExaminations() {
+            return this.filteredExaminations.filter(
+                exam => exam.examination_status === "Draft"
+            );
+        },
+
+        onGoingexaminations() {
+            return this.filteredExaminations.filter(
+                exam => exam.examination_status !== "Draft"
+            );
         }
+
     },
     watch: {
         activeSection(newSection) {
@@ -678,10 +2240,59 @@ export default {
             if (newSection === "examiners") {
                 this.fetchExaminers();
             }
+            if (newSection === "examinations") {
+                this.fetchExaminations();
+                this.fetchCourses();
+                this.fetchExaminers();
+            }
+            if (newSection === "slots") {
+                this.slotTab = "slots";
+                this.fetchSlots();
+            }
+            if (newSection === "results") {
+                this.selectedEvaluation = null;
+                this.fetchResults();
+            }
+            if (newSection === "dashboard") {
+                this.refreshDashboard();
+            }
         }
     },
 
+
     methods: {
+        formatDate(value) {
+            if (!value) return "";
+
+            const datePart = String(value).slice(0, 10);
+            const [year, month, day] = datePart.split("-");
+
+            if (!year || !month || !day) return value;
+
+            return `${day}/${month}/${year}`;
+        },
+
+        formatTime(value) {
+            if (!value) return "";
+
+            const [hours, minutes] = value.split(":");
+            const hour = Number(hours);
+
+            if (Number.isNaN(hour)) return value;
+
+            const period = hour >= 12 ? "PM" : "AM";
+            const displayHour = hour % 12 || 12;
+
+            return `${displayHour}:${minutes} ${period}`;
+        },
+
+        async refreshDashboard() {
+            await Promise.all([
+                this.fetchDashboardStats(),
+                this.fetchDashboardOverview()
+            ]);
+        },
+
         async fetchCourses() {
             this.loadingCourses = true;
             this.courseError = "";
@@ -942,36 +2553,6 @@ export default {
                 this.savingExaminer = false;
             }
         },
-        // async viewExaminer(examinerId) {
-        //     this.showViewExaminerModal = true;
-        //     this.loadingExaminerDetails = true;
-        //     this.examinerDetailsError = "";
-        //     this.selectedExaminer = null;
-
-        //     try {
-        //         const response = await fetch(
-        //             `http://localhost:5000/api/admin/examiners/${examinerId}`,
-        //             {
-        //                 method: "GET",
-        //                 headers: this.authHeaders()
-        //             }
-        //         );
-
-        //         const data = await response.json();
-
-        //         if (!response.ok) {
-        //             throw new Error(data.message || "Failed to load examiner");
-        //         }
-
-        //         this.selectedExaminer = data.examiner;
-
-        //     } catch (error) {
-        //         this.examinerDetailsError = error.message;
-
-        //     } finally {
-        //         this.loadingExaminerDetails = false;
-        //     }
-        // },
         async viewExaminer(examinerId) {
             this.showViewExaminerModal = true;
             this.loadingExaminerDetails = true;
@@ -1068,6 +2649,836 @@ export default {
                 alert(error.message);
             }
         },
+
+        async fetchExaminations() {
+            this.loadingExaminations = true;
+            this.examinationError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/examinations",
+                    {
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load examinations");
+                }
+
+                this.examinations = data.examinations;
+
+            } catch (error) {
+                this.examinationError = error.message;
+            } finally {
+                this.loadingExaminations = false;
+            }
+        },
+        // Create examination
+        async createExamination() {
+            this.savingExamination = true;
+            this.addExaminationError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/examinations",
+                    {
+                        method: "POST",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(this.newExamination)
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to create examination");
+                }
+
+                this.resetNewExamination();
+                this.examinationTab = "list";
+                await this.fetchExaminations();
+
+            } catch (error) {
+                this.addExaminationError = error.message;
+            } finally {
+                this.savingExamination = false;
+            }
+        },
+
+        // Open Edit Examination modal
+        openEditExamination(examination) {
+            this.editExaminationError = "";
+
+            const formatDate = (value) => {
+                return value ? value.slice(0, 16) : "";
+            };
+
+            this.editExaminationData = {
+                id: examination.id,
+                course_id: examination.course_id,
+                examination_name: examination.examination_name,
+                examination_type: examination.examination_type,
+                duration: examination.duration,
+                maximum_marks: examination.maximum_marks,
+                examination_date: examination.examination_date || "",
+                slot_creation_start: formatDate(examination.slot_creation_start),
+                slot_creation_end: formatDate(examination.slot_creation_end),
+                slot_booking_start: formatDate(examination.slot_booking_start),
+                slot_booking_end: formatDate(examination.slot_booking_end),
+                examination_status: examination.examination_status
+            };
+
+            this.showEditExaminationModal = true;
+        },
+
+        // Close Edit Examination modal
+        closeEditExaminationModal() {
+            this.showEditExaminationModal = false;
+            this.editExaminationError = "";
+        },
+
+        // Update examination
+        async updateExamination() {
+            this.updatingExamination = true;
+            this.editExaminationError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examinations/${this.editExaminationData.id}`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(this.editExaminationData)
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to update examination");
+                }
+
+                this.closeEditExaminationModal();
+                await this.fetchExaminations();
+
+            } catch (error) {
+                this.editExaminationError = error.message;
+            } finally {
+                this.updatingExamination = false;
+            }
+        },
+
+        // Delete examination
+        async deleteExamination(examination) {
+            const confirmed = window.confirm(
+                `Delete "${examination.examination_name}"?`
+            );
+
+            if (!confirmed) return;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examinations/${examination.id}`,
+                    {
+                        method: "DELETE",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to delete examination");
+                }
+
+                await this.fetchExaminations();
+
+            } catch (error) {
+                window.alert(error.message);
+            }
+        },
+        goToExaminationStep(step) {
+            if (step === 2) {
+                const exam = this.newExamination;
+
+                if (
+                    !exam.course_id ||
+                    !exam.examination_name ||
+                    !exam.duration ||
+                    !exam.maximum_marks ||
+                    !exam.slot_creation_start ||
+                    !exam.slot_creation_end ||
+                    !exam.slot_booking_start ||
+                    !exam.slot_booking_end
+                ) {
+                    this.addExaminationError = "Please complete all required examination details.";
+                    return;
+                }
+
+                if (exam.slot_creation_start >= exam.slot_creation_end) {
+                    this.addExaminationError = "Slot creation end must be after its start.";
+                    return;
+                }
+
+                if (exam.slot_booking_start >= exam.slot_booking_end) {
+                    this.addExaminationError = "Slot booking end must be after its start.";
+                    return;
+                }
+
+                // if (exam.slot_booking_start < exam.slot_creation_end) {
+                if (exam.slot_booking_start < exam.slot_creation_end) {
+                    this.addExaminationError = "Booking must start after slot creation ends.";
+                    return;
+                }
+            }
+
+            this.addExaminationError = "";
+            this.examinationStep = step;
+        },
+
+        resetNewExamination() {
+            this.addExaminationError = "";
+
+            this.newExamination = {
+                course_id: "",
+                examination_name: "",
+                examination_type: "Viva",
+                duration: 60,
+                maximum_marks: 100,
+                examination_date: "",
+                slot_creation_start: "",
+                slot_creation_end: "",
+                slot_booking_start: "",
+                slot_booking_end: "",
+                description: ""
+            };
+        },
+        statusClass(status) {
+            const classes = {
+                "Draft": "status-draft",
+                "Slot Creation": "status-slot-creation",
+                "Booking Open": "status-booking-open",
+                "Closed": "status-closed",
+                "Completed": "status-completed"
+            };
+
+            return classes[status] || "status-draft";
+        },
+        openAssignExaminer(exam) {
+            this.selectedExamination = exam;
+
+            this.selectedExaminerIds = (exam.examiners || [])
+                .map(examiner => examiner.id);
+
+            this.assignExaminerError = "";
+            this.showAssignExaminerModal = true;
+        },
+
+        async saveExaminerAssignment() {
+            this.savingExaminerAssignment = true;
+            this.assignExaminerError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examinations/${this.selectedExamination.id}/examiners`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            examiner_ids: this.selectedExaminerIds
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Assignment failed");
+                }
+
+                this.showAssignExaminerModal = false;
+                await this.fetchExaminations();
+
+            } catch (error) {
+                this.assignExaminerError = error.message;
+            } finally {
+                this.savingExaminerAssignment = false;
+            }
+        },
+        // Open Rubrics popup
+        openManageRubrics(exam) {
+            this.rubricExamination = exam;
+
+            this.rubricItems = (exam.rubrics || []).map(rubric => ({
+                criterion_name: rubric.criterion_name,
+                maximum_marks: Number(rubric.maximum_marks),
+                weightage: Number(rubric.weightage),
+                description: rubric.description || ""
+            }));
+
+            this.rubricError = "";
+            this.showRubricsModal = true;
+        },
+
+        // Add a new rubric criterion
+        addRubric() {
+            this.rubricItems.push({
+                criterion_name: "",
+                maximum_marks: 0,
+                weightage: 0,
+                description: ""
+            });
+        },
+
+        // Remove a rubric criterion
+        removeRubric(index) {
+            this.rubricItems.splice(index, 1);
+        },
+
+        // Save Rubrics
+        async saveRubrics() {
+            const exam = this.rubricExamination;
+
+            if (!exam) return;
+
+            const totalMarks = this.rubricItems.reduce(
+                (total, rubric) => total + Number(rubric.maximum_marks),
+                0
+            );
+
+            const totalWeightage = this.rubricItems.reduce(
+                (total, rubric) => total + Number(rubric.weightage),
+                0
+            );
+
+            if (this.rubricItems.length === 0) {
+                this.rubricError = "Add at least one rubric criterion.";
+                return;
+            }
+
+            if (this.rubricItems.some(r =>
+                !r.criterion_name.trim() ||
+                Number(r.maximum_marks) <= 0 ||
+                Number(r.weightage) <= 0
+            )) {
+                this.rubricError = "Enter a name and positive marks and weightage for every criterion.";
+                return;
+            }
+
+            if (Math.abs(totalMarks - Number(exam.maximum_marks)) > 0.001) {
+                this.rubricError = `Rubric marks must total ${exam.maximum_marks}. Current total: ${totalMarks}.`;
+                return;
+            }
+
+            if (Math.abs(totalWeightage - 100) > 0.001) {
+                this.rubricError = `Weightage must total 100%. Current total: ${totalWeightage}%.`;
+                return;
+            }
+
+            this.savingRubrics = true;
+            this.rubricError = "";
+
+            try {
+                const payload = {
+                    course_id: exam.course_id,
+                    examination_name: exam.examination_name,
+                    examination_type: exam.examination_type,
+                    duration: exam.duration,
+                    maximum_marks: exam.maximum_marks,
+                    slot_creation_start: exam.slot_creation_start,
+                    slot_creation_end: exam.slot_creation_end,
+                    slot_booking_start: exam.slot_booking_start,
+                    slot_booking_end: exam.slot_booking_end,
+                    examination_status: exam.examination_status,
+
+                    // Preserve existing examiner assignments
+                    examiner_ids: (exam.examiners || []).map(e => e.id),
+
+                    rubrics: this.rubricItems.map(rubric => ({
+                        criterion_name: rubric.criterion_name.trim(),
+                        maximum_marks: Number(rubric.maximum_marks),
+                        weightage: Number(rubric.weightage),
+                        description: rubric.description.trim()
+                    }))
+                };
+
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/examinations/${exam.id}`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(payload)
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to save rubrics.");
+                }
+
+                this.showRubricsModal = false;
+                await this.fetchExaminations();
+
+            } catch (error) {
+                this.rubricError = error.message;
+            } finally {
+                this.savingRubrics = false;
+            }
+        },
+
+        // Fetch all examination slots
+
+        async fetchSlots(view = "active") {
+            this.loadingSlots = true;
+            this.slotError = "";
+
+            try {
+                const params = new URLSearchParams();
+
+                params.append("view", view);
+
+                if (this.slotSearch.trim()) {
+                    params.append("search", this.slotSearch.trim());
+                }
+
+                if (this.slotStatus) {
+                    params.append("status", this.slotStatus);
+                }
+
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/slots?${params.toString()}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load slots");
+                }
+
+                this.slots = data.slots;
+
+            } catch (error) {
+                this.slotError = error.message;
+            } finally {
+                this.loadingSlots = false;
+            }
+        },
+
+        async fetchBookings(view = "active") {
+            this.loadingBookings = true;
+            this.bookingError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/bookings?view=${view}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load bookings");
+                }
+
+                this.bookings = data.bookings;
+
+            } catch (error) {
+                this.bookingError = error.message;
+            } finally {
+                this.loadingBookings = false;
+            }
+        },
+
+
+        // Fetch all student bookings
+        async fetchBookings() {
+            this.loadingBookings = true;
+            this.bookingError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/bookings",
+                    {
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load bookings");
+                }
+
+                this.bookings = data.bookings;
+
+            } catch (error) {
+                this.bookingError = error.message;
+            } finally {
+                this.loadingBookings = false;
+            }
+        },
+
+
+        async viewSlot(slot) {
+            console.log("View button clicked:", slot);
+
+            this.actionError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/slots/${slot.id}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                console.log("Slot details response:", data);
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to load slot");
+                }
+
+                this.selectedSlot = data.slot;
+                this.showSlotDetailsModal = true;
+
+            } catch (error) {
+                console.error("View slot error:", error);
+                alert(error.message);
+            }
+        },
+
+        async viewBooking(booking) {
+            this.actionError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/bookings/${booking.id}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to load booking");
+                }
+
+                this.selectedBooking = data.booking;
+                this.showBookingDetailsModal = true;
+
+            } catch (error) {
+                alert(error.message);
+            }
+        },
+
+        async cancelSlot(slot) {
+            if (!confirm(`Cancel the slot for ${slot.examination_name}? Its active bookings will also be cancelled.`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/slots/${slot.id}/cancel`,
+                    {
+                        method: "PUT",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to cancel slot");
+                }
+
+                alert(data.message);
+                await this.fetchSlots();
+                await this.fetchBookings();
+
+            } catch (error) {
+                alert(error.message);
+            }
+        },
+
+        async cancelBooking(booking) {
+            if (!confirm(`Cancel the booking for ${booking.student_name}?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/bookings/${booking.id}/cancel`,
+                    {
+                        method: "PUT",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to cancel booking");
+                }
+
+                alert(data.message);
+                await this.fetchBookings();
+                await this.fetchSlots();
+
+            } catch (error) {
+                alert(error.message);
+            }
+        },
+
+        async openReschedule(booking) {
+            this.selectedBooking = booking;
+            this.newSlotId = "";
+            this.actionError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/slots?examination_id=${booking.examination_id}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to load available slots");
+                }
+
+                this.availableSlots = data.slots.filter(slot =>
+                    slot.id !== booking.slot_id &&
+                    slot.status === "Available" &&
+                    slot.available_seats > 0
+                );
+
+                this.showRescheduleModal = true;
+
+            } catch (error) {
+                alert(error.message);
+            }
+        },
+
+        async rescheduleBooking() {
+            if (!this.newSlotId) {
+                this.actionError = "Please select a new slot.";
+                return;
+            }
+
+            this.savingAction = true;
+            this.actionError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/bookings/${this.selectedBooking.id}/reschedule`,
+                    {
+                        method: "PUT",
+                        headers: {
+                            ...this.authHeaders(),
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            slot_id: Number(this.newSlotId)
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to reschedule booking");
+                }
+
+                this.showRescheduleModal = false;
+
+                await this.fetchBookings();
+                await this.fetchSlots();
+
+                alert(data.message);
+
+            } catch (error) {
+                this.actionError = error.message;
+            } finally {
+                this.savingAction = false;
+            }
+        },
+
+        async fetchResults() {
+            this.loadingResults = true;
+            this.resultsError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/results",
+                    {
+                        method: "GET",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || "Failed to load evaluations."
+                    );
+                }
+
+                this.results = data.results || [];
+
+                if (this.selectedEvaluation) {
+                    this.selectedEvaluation =
+                        this.results.find(
+                            item => item.id === this.selectedEvaluation.id
+                        ) || null;
+                }
+
+            } catch (error) {
+                this.resultsError = error.message;
+
+            } finally {
+                this.loadingResults = false;
+            }
+        },
+
+        reviewEvaluation(result) {
+            this.selectedEvaluation = result;
+        },
+
+        async publishResult(result) {
+            if (result.status !== "Evaluated") return;
+
+            const confirmed = window.confirm(
+                `Publish the result for ${result.student_name}?`
+            );
+
+            if (!confirmed) return;
+
+            this.publishingResultId = result.id;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/results/${result.id}/publish`,
+                    {
+                        method: "PUT",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || "Failed to publish result."
+                    );
+                }
+
+                alert(data.message);
+
+                await this.fetchResults();
+
+            } catch (error) {
+                alert(error.message);
+
+            } finally {
+                this.publishingResultId = null;
+            }
+        },
+
+        async fetchDashboardStats() {
+            this.loadingDashboardStats = true;
+            this.dashboardStatsError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/dashboard/stats",
+                    {
+                        method: "GET",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || "Failed to load dashboard statistics."
+                    );
+                }
+
+                this.dashboardStats = data.stats;
+
+            } catch (error) {
+                console.error("Dashboard statistics error:", error);
+                this.dashboardStatsError = error.message;
+
+            } finally {
+                this.loadingDashboardStats = false;
+            }
+        },
+
+
+        async fetchDashboardOverview() {
+            this.loadingDashboardOverview = true;
+            this.dashboardOverviewError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/dashboard/overview",
+                    {
+                        method: "GET",
+                        headers: this.authHeaders()
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || "Failed to load dashboard overview."
+                    );
+                }
+
+                this.dashboardOverview = {
+                    upcoming_examinations: data.upcoming_examinations || [],
+                    booking_period_examinations: data.booking_period_examinations || [],
+                    pending_evaluations: data.pending_evaluations || []
+                };
+
+            } catch (error) {
+                console.error("Dashboard overview error:", error);
+                this.dashboardOverviewError = error.message;
+
+            } finally {
+                this.loadingDashboardOverview = false;
+            }
+        },
+
+        searchSlots() {
+            const view = this.slotTab === "slotHistory"
+                ? "history"
+                : "active";
+
+            this.fetchSlots(view);
+        },
+
+
 
     }
 

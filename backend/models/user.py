@@ -29,6 +29,12 @@ class User(db.Model):
 
     bookings = db.relationship("Booking",foreign_keys="Booking.student_id",back_populates="student")
 
+    examination_assignments = db.relationship(
+    "ExaminationExaminer",
+    back_populates="examiner",
+    cascade="all, delete-orphan"
+    )
+
 
 class ExaminerProfile(db.Model):
     __tablename__ = "examiner_profiles"

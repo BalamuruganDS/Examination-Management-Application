@@ -91,5 +91,92 @@ class Evaluation(db.Model):
 
     examiner = db.relationship(
         "User",
+
         foreign_keys=[examiner_id]
+    )
+    criteria = db.relationship(
+        "EvaluationCriterion",
+        back_populates="evaluation",
+        cascade="all, delete-orphan"
+    )   
+
+
+
+class BookingHistory(db.Model):
+    __tablename__ = "booking_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    booking_id = db.Column(
+        db.Integer,
+        db.ForeignKey("bookings.id"),
+        nullable=False
+    )
+
+    student_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=False
+    )
+
+    old_slot_id = db.Column(
+        db.Integer,
+        db.ForeignKey("examination_slots.id"),
+        nullable=True
+    )
+
+    new_slot_id = db.Column(
+        db.Integer,
+        db.ForeignKey("examination_slots.id"),
+        nullable=True
+    )
+
+    action = db.Column(db.String(30), nullable=False)
+
+    changed_by = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=False
+    )
+
+    changed_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
+
+
+
+class EvaluationCriterion(db.Model):
+    __tablename__ = "evaluation_criteria"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    evaluation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("evaluations.id"),
+        nullable=False
+    )
+
+    rubric_id = db.Column(
+        db.Integer,
+        db.ForeignKey("examination_rubrics.id"),
+        nullable=False
+    )
+
+    marks_awarded = db.Column(db.Float, nullable=False)
+
+    evaluation = db.relationship(
+        "Evaluation",
+        back_populates="criteria"
+    )
+
+    rubric = db.relationship("ExaminationRubric")
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "evaluation_id",
+            "rubric_id",
+            name="unique_evaluation_rubric"
+        ),
     )

@@ -9,8 +9,8 @@ from extensions import db, jwt
 import models
 from routes.auth import auth_bp
 from routes.dashboards.admin import admin_bp
-
-
+from routes.dashboards.examiner import examiner_bp
+from routes.dashboards.student import student_bp
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -57,6 +57,8 @@ def create_app():
     # Register routes
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(examiner_bp)
+    app.register_blueprint(student_bp)
 
     @app.route("/api/health", methods=["GET"])
     def health_check():
