@@ -13,7 +13,12 @@
                 <p class="menu-heading">MAIN MENU</p>
 
                 <button v-for="item in menuItems" :key="item.id" class="menu-item"
-                    :class="{ active: activeSection === item.id }" @click="activeSection = item.id">
+                    :class="{ active: activeSection === item.id }" @click="
+                        activeSection = item.id;
+                    if (item.id === 'reports') {
+                        fetchMonthlyReport();
+                    }
+                    ">
                     {{ item.label }}
                 </button>
             </div>
@@ -959,14 +964,14 @@
                                 <div class="col-md-5">
                                     <select class="form-select" v-model="selectedExaminationPhase">
                                         <option value="All">All Phases</option>
-                                       
+
                                         <option value="Pre-Slot Creation">
                                             Pre-Slot Creation
                                         </option>
                                         <option value="Slot Creation">Slot Creation</option>
                                         <option value="Between Phases">Between Phases</option>
                                         <option value="Booking Period">Booking Period</option>
-                                        
+
                                     </select>
                                 </div>
 
@@ -1293,126 +1298,6 @@
                     </div>
                 </div>
 
-
-
-
-
-                <!-- BOOKING DETAILS MODAL -->
-                <div v-if="showBookingDetailsModal && selectedBooking">
-                    <div class="modal-backdrop show"></div>
-
-                    <div class="modal d-block" tabindex="-1">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <div class="modal-content">
-
-                                <div class="modal-header">
-                                    <h5>Booking Details</h5>
-                                    <button class="btn-close" @click="showBookingDetailsModal = false"></button>
-                                </div>
-
-                                <div class="modal-body">
-                                    <p><strong>Student:</strong> {{ selectedBooking.student_name }}</p>
-                                    <p><strong>Email:</strong> {{ selectedBooking.student_email }}</p>
-                                    <p><strong>Examination:</strong> {{ selectedBooking.examination_name }}</p>
-                                    <p><strong>Course:</strong> {{ selectedBooking.course_name }}</p>
-                                    <p><strong>Examiner:</strong> {{ selectedBooking.examiner_name }}</p>
-                                    <p><strong>Date:</strong> {{ formatDate(selectedBooking.date) }}</p>
-                                    <p><strong>Time:</strong> {{ formatTime(selectedBooking.start_time) }} - {{
-                                        selectedBooking.end_time }}</p>
-                                    <p><strong>Status:</strong> {{ selectedBooking.status }}</p>
-
-                                    <hr>
-                                    <h6>Booking History</h6>
-
-                                    <div v-if="selectedBooking.history.length === 0">
-                                        No changes recorded.
-                                    </div>
-
-                                    <div v-for="(item, index) in selectedBooking.history" :key="index">
-                                        {{ item.action }} —
-                                        {{ item.changed_at }}
-                                    </div>
-                                </div>
-
-                                <div class="modal-footer">
-                                    <button class="btn btn-secondary" @click="showBookingDetailsModal = false">
-                                        Close
-                                    </button>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-
-                <!-- RESCHEDULE MODAL -->
-                <div v-if="showRescheduleModal">
-                    <div class="modal-backdrop show"></div>
-
-                    <div class="modal d-block" tabindex="-1">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <div class="modal-content">
-
-                                <form @submit.prevent="rescheduleBooking">
-
-                                    <div class="modal-header">
-                                        <h5>Reschedule Booking</h5>
-                                        <button type="button" class="btn-close"
-                                            @click="showRescheduleModal = false"></button>
-                                    </div>
-
-                                    <div class="modal-body">
-
-                                        <p>
-                                            Student:
-                                            <strong>{{ selectedBooking.student_name }}</strong>
-                                        </p>
-
-                                        <label class="form-label">Select New Slot</label>
-
-                                        <select class="form-select" v-model="newSlotId" required>
-                                            <option value="">Choose a slot</option>
-
-                                            <option v-for="slot in availableSlots" :key="slot.id" :value="slot.id">
-
-                                                {{ formatDate(slot.date) }} |
-                                                {{ formatTime(slot.start_time) }} - {{ formatTime(slot.end_time) }} |
-                                                {{ slot.examiner_name }} |
-                                                {{ slot.available_seats }} seats available
-
-                                            </option>
-                                        </select>
-
-                                        <p v-if="availableSlots.length === 0" class="text-muted mt-2">
-                                            No alternative slots are available.
-                                        </p>
-
-                                        <p v-if="actionError" class="text-danger mt-2">
-                                            {{ actionError }}
-                                        </p>
-
-                                    </div>
-
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary"
-                                            @click="showRescheduleModal = false">
-                                            Cancel
-                                        </button>
-
-                                        <button type="submit" class="btn btn-primary"
-                                            :disabled="savingAction || availableSlots.length === 0">
-                                            {{ savingAction ? "Saving..." : "Confirm Reschedule" }}
-                                        </button>
-                                    </div>
-
-                                </form>
-
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
             </section>
 
 
@@ -1623,7 +1508,11 @@
                                         <span class="badge" :class="booking.booking_status === 'Cancelled'
                                             ? 'bg-secondary'
                                             : 'bg-success'">
-                                            {{ booking.booking_status }}
+                                            {{ booking.booking_status === 'Cancelled'
+                                                ? (booking.cancellation_source
+                                                    ? `Cancelled by ${booking.cancellation_source}`
+                                                    : 'Cancelled')
+                                                : booking.booking_status }}
                                         </span>
                                     </td>
 
@@ -1665,66 +1554,261 @@
 
                 </div>
 
+
+                <!-- RESCHEDULE MODAL -->
+                <div v-if="showRescheduleModal && selectedBooking" class="booking-modal-overlay"
+                    @click.self="showRescheduleModal = false">
+
+                    <div class="booking-modal">
+
+                        <form @submit.prevent="rescheduleBooking">
+
+                            <div class="booking-modal-header">
+                                <h5>Reschedule Booking</h5>
+                                <button type="button" class="booking-modal-close" @click="showRescheduleModal = false">
+                                    &times;
+                                </button>
+                            </div>
+
+                            <div class="booking-modal-body">
+
+                                <p>
+                                    Student:
+                                    <strong>{{ selectedBooking.student_name }}</strong>
+                                </p>
+
+                                <label class="form-label">Select New Slot</label>
+
+                                <select class="form-select" v-model="newSlotId" required>
+                                    <option value="">Choose a slot</option>
+
+                                    <option v-for="slot in availableSlots" :key="slot.id" :value="slot.id">
+
+                                        {{ formatDate(slot.date) }} |
+                                        {{ formatTime(slot.start_time) }} -
+                                        {{ formatTime(slot.end_time) }} |
+                                        {{ slot.examiner_name }} |
+                                        {{ slot.available_seats }} seats available
+
+                                    </option>
+                                </select>
+
+                                <p v-if="availableSlots.length === 0" class="text-muted mt-2">
+                                    No alternative slots are available.
+                                </p>
+
+                                <p v-if="actionError" class="text-danger mt-2">
+                                    {{ actionError }}
+                                </p>
+
+                            </div>
+
+                            <div class="booking-modal-footer">
+                                <button type="button" class="btn btn-secondary" @click="showRescheduleModal = false">
+                                    Cancel
+                                </button>
+
+                                <button type="submit" class="btn btn-primary"
+                                    :disabled="savingAction || availableSlots.length === 0">
+                                    {{ savingAction ? "Saving..." : "Confirm Reschedule" }}
+                                </button>
+                            </div>
+
+                        </form>
+
+                    </div>
+                </div>
+
+
+
+
             </section>
 
 
             <!-- GLOBAL SLOT DETAILS MODAL -->
-            <div v-if="showSlotDetailsModal && selectedSlot">
+            <div v-if="showSlotDetailsModal && selectedSlot" class="slot-details-overlay"
+                @click.self="showSlotDetailsModal = false">
 
-                <div class="modal-backdrop show"></div>
+                <div class="slot-details-modal">
 
-                <div class="modal d-block" tabindex="-1">
-                    <div class="modal-dialog modal-dialog-centered modal-lg">
-                        <div class="modal-content">
+                    <div class="slot-details-header">
+                        <h5>Slot Details</h5>
+                        <button class="slot-details-close" @click="showSlotDetailsModal = false">
+                            &times;
+                        </button>
+                    </div>
 
-                            <div class="modal-header">
-                                <h5 class="modal-title">Slot Details</h5>
+                    <div class="slot-details-body">
 
-                                <button type="button" class="btn-close" @click="showSlotDetailsModal = false"></button>
+                        <div class="slot-details-grid">
+                            <div>
+                                <span>Examination</span>
+                                <strong>{{ selectedSlot.examination_name }}</strong>
                             </div>
 
-                            <div class="modal-body">
-
-                                <p><strong>Examination:</strong> {{ selectedSlot.examination_name }}</p>
-                                <p><strong>Course:</strong> {{ selectedSlot.course_name }}</p>
-                                <p><strong>Examiner:</strong> {{ selectedSlot.examiner_name }}</p>
-                                <p><strong>Date:</strong> {{ selectedSlot.date }}</p>
-
-                                <p>
-                                    <strong>Time:</strong>
-                                    {{ selectedSlot.start_time }} - {{ selectedSlot.end_time }}
-                                </p>
-
-                                <p><strong>Capacity:</strong> {{ selectedSlot.maximum_student_capacity }}</p>
-                                <p><strong>Available Seats:</strong> {{ selectedSlot.available_seats }}</p>
-                                <p><strong>Status:</strong> {{ selectedSlot.status }}</p>
-
-                                <hr>
-
-                                <h6>Student Bookings</h6>
-
-                                <p v-if="!selectedSlot.bookings || selectedSlot.bookings.length === 0">
-                                    No bookings found.
-                                </p>
-
-                                <div v-for="booking in selectedSlot.bookings" :key="booking.id"
-                                    class="border-bottom py-2">
-                                    {{ booking.student_name }} — {{ booking.status }}
-                                </div>
-
+                            <div>
+                                <span>Course</span>
+                                <strong>{{ selectedSlot.course_name }}</strong>
                             </div>
 
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" @click="showSlotDetailsModal = false">
-                                    Close
-                                </button>
+                            <div>
+                                <span>Examiner</span>
+                                <strong>{{ selectedSlot.examiner_name }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Date</span>
+                                <strong>{{ formatDate(selectedSlot.date) }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Time</span>
+                                <strong>
+                                    {{ formatTime(selectedSlot.start_time) }}
+                                    - {{ formatTime(selectedSlot.end_time) }}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Capacity</span>
+                                <strong>{{ selectedSlot.maximum_student_capacity }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Available Seats</span>
+                                <strong>{{ selectedSlot.available_seats }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Status</span>
+                                <strong>{{ selectedSlot.status }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="slot-bookings-section">
+                            <h6>Student Bookings</h6>
+
+                            <p v-if="!selectedSlot.bookings ||
+                                selectedSlot.bookings.length === 0">
+                                No bookings found.
+                            </p>
+
+                            <div v-for="booking in selectedSlot.bookings" :key="booking.id" class="slot-booking-item">
+
+                                <strong>{{ booking.student_name }}</strong>
+                                <span>{{ booking.status }}</span>
+
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div class="slot-details-footer">
+                        <button class="btn btn-luxe-edit" @click="showSlotDetailsModal = false">
+                            Close
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- GLOBAL BOOKING DETAILS MODAL -->
+            <div v-if="showBookingDetailsModal && selectedBooking" class="booking-modal-overlay"
+                @click.self="showBookingDetailsModal = false">
+
+                <div class="booking-modal">
+
+                    <div class="booking-modal-header">
+                        <h5>Booking Details</h5>
+
+                        <button class="booking-modal-close" @click="showBookingDetailsModal = false">
+                            &times;
+                        </button>
+                    </div>
+
+                    <div class="booking-modal-body">
+
+                        <div class="booking-details-grid">
+
+                            <div>
+                                <span>Student</span>
+                                <strong>{{ selectedBooking.student_name }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Email</span>
+                                <strong>{{ selectedBooking.student_email }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Examination</span>
+                                <strong>{{ selectedBooking.examination_name }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Course</span>
+                                <strong>{{ selectedBooking.course_name }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Examiner</span>
+                                <strong>{{ selectedBooking.examiner_name }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Date</span>
+                                <strong>{{ formatDate(selectedBooking.date) }}</strong>
+                            </div>
+
+                            <div>
+                                <span>Time</span>
+                                <strong>
+                                    {{ formatTime(selectedBooking.start_time) }}
+                                    - {{ formatTime(selectedBooking.end_time) }}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Status</span>
+                                <strong>
+                                    {{ selectedBooking.booking_status || selectedBooking.status }}
+                                </strong>
                             </div>
 
                         </div>
-                    </div>
-                </div>
 
+                        <div class="booking-history-section">
+
+                            <h6>Booking History</h6>
+
+                            <div v-if="!selectedBooking.history ||
+                                selectedBooking.history.length === 0">
+                                No changes recorded.
+                            </div>
+
+                            <div v-for="(item, index) in selectedBooking.history" :key="index"
+                                class="booking-history-item">
+
+                                <strong>{{ item.action }}</strong>
+
+                                <span>{{ formatDateTime(item.changed_at) }}</span>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="booking-modal-footer">
+                        <button class="btn btn-luxe-edit" @click="showBookingDetailsModal = false">
+                            Close
+                        </button>
+                    </div>
+
+                </div>
             </div>
+
+
 
             <!-- ADMIN RESULTS -->
             <section v-else-if="activeSection === 'results'">
@@ -1812,7 +1896,7 @@
                                     </td>
 
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-primary me-2"
+                                        <button type="button" class="btn btn-sm btn-luxe-edit me-2"
                                             @click="reviewEvaluation(result)">
                                             Review
                                         </button>
@@ -1838,101 +1922,355 @@
 
                 </div>
 
-                <!-- Evaluation Details -->
-                <div v-if="selectedEvaluation" class="content-card mt-4">
+                <!-- EVALUATION DETAILS MODAL -->
+                <div v-if="selectedEvaluation" class="evaluation-modal-overlay" @click.self="selectedEvaluation = null">
 
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5>Evaluation Details</h5>
+                    <div class="evaluation-modal">
 
-                        <button type="button" class="btn-close" aria-label="Close"
-                            @click="selectedEvaluation = null"></button>
+                        <div class="evaluation-modal-header">
+                            <h5>Evaluation Details</h5>
+
+                            <button class="evaluation-modal-close" @click="selectedEvaluation = null">
+                                &times;
+                            </button>
+                        </div>
+
+                        <div class="evaluation-modal-body">
+
+                            <div class="evaluation-details-grid">
+
+                                <div>
+                                    <span>Student</span>
+                                    <strong>{{ selectedEvaluation.student_name }}</strong>
+                                </div>
+
+                                <div>
+                                    <span>Roll Number</span>
+                                    <strong>{{ selectedEvaluation.roll_number || "N/A" }}</strong>
+                                </div>
+
+                                <div>
+                                    <span>Examination</span>
+                                    <strong>{{ selectedEvaluation.examination_name }}</strong>
+                                </div>
+
+                                <div>
+                                    <span>Examiner</span>
+                                    <strong>{{ selectedEvaluation.examiner_name }}</strong>
+                                </div>
+
+                                <div>
+                                    <span>Total Marks</span>
+                                    <strong>
+                                        {{ selectedEvaluation.total_marks }} /
+                                        {{ selectedEvaluation.maximum_marks }}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>Status</span>
+                                    <strong>{{ selectedEvaluation.status }}</strong>
+                                </div>
+
+                            </div>
+
+                            <div class="evaluation-rubric-section">
+
+                                <h6>Rubric-wise Evaluation</h6>
+
+                                <div class="table-responsive">
+                                    <table class="table table-bordered align-middle">
+                                        <thead>
+                                            <tr>
+                                                <th>Criterion</th>
+                                                <th>Marks Awarded</th>
+                                                <th>Maximum Marks</th>
+                                                <th>Weightage</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+                                            <tr v-for="(item, index) in selectedEvaluation.criteria" :key="index">
+                                                <td>{{ item.criterion_name }}</td>
+                                                <td>{{ item.marks_awarded }}</td>
+                                                <td>{{ item.maximum_marks }}</td>
+                                                <td>{{ item.weightage }}</td>
+                                            </tr>
+
+                                            <tr v-if="!selectedEvaluation.criteria ||
+                                                selectedEvaluation.criteria.length === 0">
+                                                <td colspan="4" class="text-center text-muted">
+                                                    No rubric details available.
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                            </div>
+
+                            <div class="evaluation-remarks">
+                                <h6>Examiner Remarks</h6>
+                                <p>
+                                    {{ selectedEvaluation.remarks || "No remarks provided." }}
+                                </p>
+                            </div>
+
+                        </div>
+
+                        <div class="evaluation-modal-footer">
+                            <button class="btn btn-luxe-edit" @click="selectedEvaluation = null">
+                                Close
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- MANAGE STUDENTS -->
+            <section v-else-if="activeSection === 'students'">
+
+                <div class="content-card">
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+                        <div>
+                            <h5 class="section-title mb-1">Manage Students</h5>
+                            <p class="text-muted mb-0">
+                                View registered student profiles.
+                            </p>
+                        </div>
+
+                        <input v-model="studentSearch" type="text" class="form-control student-search-input"
+                            placeholder="Search name, student ID, roll number or email...">
                     </div>
 
-                    <div class="row g-3 mb-3">
-
-                        <div class="col-md-6">
-                            <strong>Student:</strong>
-                            {{ selectedEvaluation.student_name }}
-                        </div>
-
-                        <div class="col-md-6">
-                            <strong>Roll Number:</strong>
-                            {{ selectedEvaluation.roll_number || "N/A" }}
-                        </div>
-
-                        <div class="col-md-6">
-                            <strong>Examination:</strong>
-                            {{ selectedEvaluation.examination_name }}
-                        </div>
-
-                        <div class="col-md-6">
-                            <strong>Examiner:</strong>
-                            {{ selectedEvaluation.examiner_name }}
-                        </div>
-
-                        <div class="col-md-6">
-                            <strong>Total Marks:</strong>
-                            {{ selectedEvaluation.total_marks }} /
-                            {{ selectedEvaluation.maximum_marks }}
-                        </div>
-
-                        <div class="col-md-6">
-                            <strong>Status:</strong>
-                            {{ selectedEvaluation.status }}
-                        </div>
-
+                    <div v-if="loadingStudents" class="text-center py-4">
+                        Loading students...
                     </div>
 
-                    <hr>
+                    <div v-else-if="studentError" class="alert alert-danger">
+                        {{ studentError }}
+                    </div>
 
-                    <h6>Rubric-wise Evaluation</h6>
+                    <div v-else-if="filteredStudents.length === 0" class="text-center text-muted py-4">
+                        No students found.
+                    </div>
 
-                    <div class="table-responsive">
+                    <div v-else class="table-responsive">
 
-                        <table class="table table-bordered align-middle">
+                        <table class="table table-hover align-middle admin-students-table">
 
                             <thead>
                                 <tr>
-                                    <th>Criterion</th>
-                                    <th>Marks Awarded</th>
-                                    <th>Maximum Marks</th>
-                                    <th>Weightage</th>
+                                    <th>Student Name</th>
+                                    <th>Student ID</th>
+                                    <th>Roll Number</th>
+                                    <th>Email</th>
+                                    <th>Department</th>
+                                    <th>Action</th>
                                 </tr>
                             </thead>
 
                             <tbody>
+                                <tr v-for="student in filteredStudents" :key="student.id">
 
-                                <tr v-for="(item, index) in selectedEvaluation.criteria" :key="index">
-                                    <td>{{ item.criterion_name }}</td>
-                                    <td>{{ item.marks_awarded }}</td>
-                                    <td>{{ item.maximum_marks }}</td>
-                                    <td>{{ item.weightage }}</td>
-                                </tr>
+                                    <td>{{ student.name }}</td>
+                                    <td>{{ student.id }}</td>
+                                    <td>{{ student.roll_number }}</td>
+                                    <td>{{ student.email }}</td>
+                                    <td>{{ student.department }}</td>
 
-                                <tr v-if="!selectedEvaluation.criteria ||
-                                    selectedEvaluation.criteria.length === 0">
-                                    <td colspan="4" class="text-center text-muted">
-                                        No rubric details available.
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-luxe-edit"
+                                            @click="viewStudent(student.id)">
+                                            View
+                                        </button>
                                     </td>
-                                </tr>
 
+                                </tr>
                             </tbody>
 
                         </table>
 
                     </div>
+                </div>
 
-                    <div class="mt-3">
-                        <strong>Examiner Remarks</strong>
+            </section>
 
-                        <p class="text-muted mt-2">
-                            {{ selectedEvaluation.remarks || "No remarks provided." }}
-                        </p>
+            <!-- ADMIN REPORTS -->
+            <section v-else-if="activeSection === 'reports'">
+
+                <div class="content-card">
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+
+                        <div>
+                            <h5>Monthly Examination Report</h5>
+                            <p class="text-muted mb-0">
+                                Examination performance and activity statistics.
+                            </p>
+                        </div>
+
+                        <button class="btn btn-primary" @click="downloadCurrentReport"
+                            :disabled="downloadingReport || loadingReport || !monthlyReport">
+                            {{ downloadingReport ? "Downloading..." : "Download Current Report" }}
+                        </button>
+
+                    </div>
+
+                    <div v-if="loadingReport" class="text-center py-5">
+                        Loading report...
+                    </div>
+
+                    <div v-else-if="reportError" class="alert alert-danger">
+                        {{ reportError }}
+                        <button class="btn btn-sm btn-outline-danger ms-2" @click="fetchMonthlyReport">
+                            Retry
+                        </button>
+                    </div>
+
+                    <div v-else-if="monthlyReport">
+
+                        <div class="mb-4">
+                            <h6 class="text-muted">Reporting Period</h6>
+                            <h4>{{ monthlyReport.period }}</h4>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+
+                            <div class="col-md-6 col-xl-3">
+                                <div class="stat-card">
+                                    <h6>Examinations Conducted</h6>
+                                    <h3>{{ monthlyReport.examinations_conducted }}</h3>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6 col-xl-3">
+                                <div class="stat-card">
+                                    <h6>Students Evaluated</h6>
+                                    <h3>{{ monthlyReport.students_evaluated }}</h3>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6 col-xl-3">
+                                <div class="stat-card">
+                                    <h6>Completed Bookings</h6>
+                                    <h3>{{ monthlyReport.completed_bookings }}</h3>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6 col-xl-3">
+                                <div class="stat-card">
+                                    <h6>Pending Evaluations</h6>
+                                    <h3>{{ monthlyReport.pending_evaluations }}</h3>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <h6 class="mb-3">Most Active Examiners</h6>
+
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Examiner</th>
+                                        <th>Evaluations Completed</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    <tr v-for="(examiner, index) in monthlyReport.top_examiners" :key="index">
+                                        <td>{{ examiner.name }}</td>
+                                        <td>{{ examiner.evaluations }}</td>
+                                    </tr>
+
+                                    <tr v-if="!monthlyReport.top_examiners ||
+                                        monthlyReport.top_examiners.length === 0">
+                                        <td colspan="2" class="text-center text-muted">
+                                            No examiner activity found.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
                     </div>
 
                 </div>
 
             </section>
+
+            <!-- STUDENT PROFILE MODAL -->
+            <div v-if="showStudentProfileModal" class="student-profile-overlay" @click.self="closeStudentProfile">
+                <div class="student-profile-modal">
+
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h5 class="mb-0">Student Profile</h5>
+
+                        <button type="button" class="btn-close" @click="closeStudentProfile"></button>
+                    </div>
+
+                    <div v-if="loadingStudentProfile" class="text-center py-4">
+                        Loading student profile...
+                    </div>
+
+                    <div v-else-if="studentProfileError" class="alert alert-danger">
+                        {{ studentProfileError }}
+                    </div>
+
+                    <div v-else-if="selectedStudent" class="student-profile-grid">
+
+                        <div class="student-profile-field">
+                            <small>Student Name</small>
+                            <strong>{{ selectedStudent.name }}</strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Student ID</small>
+                            <strong>{{ selectedStudent.id }}</strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Roll Number</small>
+                            <strong>{{ selectedStudent.roll_number }}</strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Email</small>
+                            <strong>{{ selectedStudent.email }}</strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Department</small>
+                            <strong>{{ selectedStudent.department }}</strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Account Status</small>
+                            <strong>
+                                {{ selectedStudent.is_active ? 'Active' : 'Inactive' }}
+                            </strong>
+                        </div>
+
+                        <div class="student-profile-field">
+                            <small>Registered On</small>
+                            <strong>{{ formatDateTime(selectedStudent.created_at) }}</strong>
+                        </div>
+
+                    </div>
+
+                    <div class="text-end mt-4">
+                        <button type="button" class="btn btn-luxe-assign" @click="closeStudentProfile">
+                            Close
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
 
             <section v-else class="content-card">
                 <h5>{{ currentTitle }}</h5>
@@ -2030,12 +2368,23 @@ export default {
                 { id: "dashboard", label: "Dashboard" },
                 { id: "courses", label: "Courses" },
                 { id: "examiners", label: "Examiners" },
+                { id: "students", label: "Students" },
                 { id: "examinations", label: "Examinations" },
 
                 { id: "slots", label: "Slots & Bookings" },
                 { id: "results", label: "Results" },
                 { id: "reports", label: "Reports" }
             ],
+            // Manage Students
+            students: [],
+            studentSearch: "",
+            loadingStudents: false,
+            studentError: "",
+
+            showStudentProfileModal: false,
+            selectedStudent: null,
+            loadingStudentProfile: false,
+            studentProfileError: "",
             // Examiner list
             examiners: [],
             loadingExaminers: false,
@@ -2044,6 +2393,7 @@ export default {
             examinationTab: "create",
             examinationStep: 1,
             description: "",
+
 
 
             // Add Examiner
@@ -2167,6 +2517,12 @@ export default {
 
             selectedEvaluation: null,
             publishingResultId: null,
+
+            // Admin Reports
+            monthlyReport: null,
+            loadingReport: false,
+            reportError: "",
+            downloadingReport: false,
         };
     },
     mounted() {
@@ -2189,6 +2545,17 @@ export default {
                 (course.course_code || "").toLowerCase().includes(search) ||
                 (course.course_name || "").toLowerCase().includes(search) ||
                 (course.description || "").toLowerCase().includes(search)
+            );
+        },
+        filteredStudents() {
+            const search = this.studentSearch.toLowerCase().trim();
+
+            return this.students.filter(student =>
+                String(student.name || "").toLowerCase().includes(search) ||
+                String(student.id || "").toLowerCase().includes(search) ||
+                String(student.roll_number || "").toLowerCase().includes(search) ||
+                String(student.email || "").toLowerCase().includes(search) ||
+                String(student.department || "").toLowerCase().includes(search)
             );
         },
         filteredExaminers() {
@@ -2239,6 +2606,9 @@ export default {
             }
             if (newSection === "examiners") {
                 this.fetchExaminers();
+            }
+            if (newSection === "students") {
+                this.fetchStudents();
             }
             if (newSection === "examinations") {
                 this.fetchExaminations();
@@ -2478,6 +2848,69 @@ export default {
 
             }
         },
+
+        async fetchStudents() {
+            this.loadingStudents = true;
+            this.studentError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/students",
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load students.");
+                }
+
+                this.students = data.students || [];
+
+            } catch (error) {
+                console.error("Fetch students error:", error);
+                this.studentError = error.message;
+
+            } finally {
+                this.loadingStudents = false;
+            }
+        },
+
+        async viewStudent(studentId) {
+            this.showStudentProfileModal = true;
+            this.loadingStudentProfile = true;
+            this.studentProfileError = "";
+            this.selectedStudent = null;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/students/${studentId}`,
+                    { headers: this.authHeaders() }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load student profile.");
+                }
+
+                this.selectedStudent = data.student;
+
+            } catch (error) {
+                console.error("Student profile error:", error);
+                this.studentProfileError = error.message;
+
+            } finally {
+                this.loadingStudentProfile = false;
+            }
+        },
+
+        closeStudentProfile() {
+            this.showStudentProfileModal = false;
+            this.selectedStudent = null;
+            this.studentProfileError = "";
+        },
+
         async fetchExaminers() {
             this.loadingExaminers = true;
             this.examinerError = "";
@@ -3107,35 +3540,6 @@ export default {
         },
 
 
-        // Fetch all student bookings
-        async fetchBookings() {
-            this.loadingBookings = true;
-            this.bookingError = "";
-
-            try {
-                const response = await fetch(
-                    "http://localhost:5000/api/admin/bookings",
-                    {
-                        headers: this.authHeaders()
-                    }
-                );
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.message || "Failed to load bookings");
-                }
-
-                this.bookings = data.bookings;
-
-            } catch (error) {
-                this.bookingError = error.message;
-            } finally {
-                this.loadingBookings = false;
-            }
-        },
-
-
         async viewSlot(slot) {
             console.log("View button clicked:", slot);
 
@@ -3478,6 +3882,88 @@ export default {
             this.fetchSlots(view);
         },
 
+        formatDateTime(value) {
+            if (!value) return "-";
+
+            const date = new Date(value);
+
+            if (isNaN(date.getTime())) return value;
+
+            return date.toLocaleString("en-IN", {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true
+            });
+        },
+
+        async fetchMonthlyReport() {
+            this.loadingReport = true;
+            this.reportError = "";
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/reports/current",
+                    {
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Failed to load report");
+                }
+
+                this.monthlyReport = data.report;
+
+            } catch (error) {
+                this.reportError = error.message;
+            } finally {
+                this.loadingReport = false;
+            }
+        },
+
+        async downloadCurrentReport() {
+            this.downloadingReport = true;
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/admin/reports/current/download",
+                    {
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Failed to download report");
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "Current_Month_Examination_Report.pdf";
+
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+
+                window.URL.revokeObjectURL(url);
+
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                this.downloadingReport = false;
+            }
+        },
 
 
     }

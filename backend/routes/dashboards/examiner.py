@@ -17,7 +17,11 @@ from models import (
     EvaluationCriterion,
 )
 from routes.decorators import role_required
-
+from services.cache_service import (
+    get_cache,
+    set_cache,
+    clear_cache_pattern
+)
 
 examiner_bp = Blueprint(
     "examiner",
@@ -28,6 +32,53 @@ examiner_bp = Blueprint(
 
 def examiner_id():
     return int(get_jwt_identity())
+
+
+def clear_examiner_cache(user_id):
+    clear_cache_pattern(f"examiner:{user_id}:*")
+
+
+
+def finalize_expired_bookings(examination_id=None):
+    now = datetime.now()
+
+    query = Booking.query.join(ExaminationSlot).filter(
+        Booking.status == "Booked",
+        or_(
+            ExaminationSlot.date < now.date(),
+            (
+                (ExaminationSlot.date == now.date())
+                & (ExaminationSlot.end_time <= now.time())
+            )
+        )
+    )
+
+    if examination_id is not None:
+        query = query.filter(
+            ExaminationSlot.examination_id == examination_id
+        )
+
+    expired_bookings = query.all()
+
+
+    if not expired_bookings:
+        return
+
+
+    affected_examiner_ids = {
+        booking.slot.examiner_id
+        for booking in expired_bookings
+    }
+
+    for booking in expired_bookings:
+        booking.status = "Absent"
+
+    db.session.commit()
+
+
+    for user_id in affected_examiner_ids:
+        clear_examiner_cache(user_id)
+
 
 @examiner_bp.route("/profile", methods=["GET"])
 @role_required("Examiner")
@@ -113,33 +164,40 @@ def slot_booking_count(slot_id):
         Booking.status.in_(["Booked", "Attended", "Absent"])
     ).count()
 
-def finalize_expired_bookings(examination_id=None):
-    now = datetime.now()
+# def finalize_expired_bookings(examination_id=None):
+#     now = datetime.now()
 
-    query = Booking.query.join(ExaminationSlot).filter(
-        Booking.status == "Booked",
-        or_(
-            ExaminationSlot.date < now.date(),
-            (
-                (ExaminationSlot.date == now.date())
-                & (ExaminationSlot.end_time <= now.time())
-            )
-        )
-    )
+#     query = Booking.query.join(ExaminationSlot).filter(
+#         Booking.status == "Booked",
+#         or_(
+#             ExaminationSlot.date < now.date(),
+#             (
+#                 (ExaminationSlot.date == now.date())
+#                 & (ExaminationSlot.end_time <= now.time())
+#             )
+#         )
+#     )
 
-    if examination_id is not None:
-        query = query.filter(
-            ExaminationSlot.examination_id == examination_id
-        )
+#     if examination_id is not None:
+#         query = query.filter(
+#             ExaminationSlot.examination_id == examination_id
+#         )
 
-    expired_bookings = query.all()
+#     expired_bookings = query.all()
 
-    for booking in expired_bookings:
-        booking.status = "Absent"
+#     for booking in expired_bookings:
+#         booking.status = "Absent"
+#     if expired_bookings:
 
-    if expired_bookings:
-        db.session.commit()
+#         affected_examiner_ids = {
+#             booking.slot.examiner_id
+#             for booking in expired_bookings
+#         }
 
+#         db.session.commit()
+
+#     for user_id in affected_examiner_ids:
+#         clear_examiner_cache(user_id)
 
 def update_slot_status(slot):
     booked = slot_booking_count(slot.id)
@@ -574,7 +632,7 @@ def create_slot():
         values["start_time"],
         values["end_time"]
     ):
-        return jsonify({"message": "This time overlaps with another slot assigned to you"}), 409
+        return jsonify({"message": "Already You have a slot on that period"}), 409
 
     slot = ExaminationSlot(
         examination_id=examination.id,
@@ -763,8 +821,18 @@ def cancel_slot(slot_id):
 @examiner_bp.route("/bookings", methods=["GET"])
 @role_required("Examiner")
 def get_my_bookings():
+
     user_id = examiner_id()
+
+    # Update expired bookings before checking cache
     finalize_expired_bookings()
+
+    cache_key = f"examiner:{user_id}:bookings"
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
 
     bookings = Booking.query.join(
         ExaminationSlot
@@ -775,17 +843,36 @@ def get_my_bookings():
         ExaminationSlot.start_time.asc()
     ).all()
 
-    return jsonify({
+    response_data = {
         "status": "success",
-        "bookings": [booking_to_dict(booking) for booking in bookings]
-    }), 200
+        "bookings": [
+            booking_to_dict(booking)
+            for booking in bookings
+        ]
+    }
+
+    set_cache(cache_key, response_data, timeout=120)
+
+    return jsonify(response_data), 200
+
 
 
 @examiner_bp.route("/evaluations/pending", methods=["GET"])
 @role_required("Examiner")
 def get_pending_evaluations():
+
     user_id = examiner_id()
+
+    # Update expired bookings before checking cache
     finalize_expired_bookings()
+
+    cache_key = f"examiner:{user_id}:evaluations:pending"
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
+
     bookings = Booking.query.join(
         ExaminationSlot
     ).filter(
@@ -802,10 +889,15 @@ def get_pending_evaluations():
         if booking.evaluation is None
     ]
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "pending_evaluations": pending
-    }), 200
+    }
+
+    set_cache(cache_key, response_data, timeout=120)
+
+    return jsonify(response_data), 200
+
 
 
 @examiner_bp.route("/evaluations", methods=["POST"])
@@ -901,7 +993,7 @@ def submit_evaluation():
         ))
 
     db.session.commit()
-
+    clear_examiner_cache(user_id)
     return jsonify({
         "status": "success",
         "message": "Evaluation submitted successfully",
@@ -918,8 +1010,18 @@ def submit_evaluation():
 @examiner_bp.route("/evaluations/history", methods=["GET"])
 @role_required("Examiner")
 def evaluation_history():
+
+    user_id = examiner_id()
+
+    cache_key = f"examiner:{user_id}:evaluations:history"
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
+
     evaluations = Evaluation.query.filter_by(
-        examiner_id=examiner_id()
+        examiner_id=user_id
     ).order_by(
         Evaluation.evaluation_date.desc()
     ).all()
@@ -929,6 +1031,7 @@ def evaluation_history():
     for evaluation in evaluations:
         booking = evaluation.booking
         slot = booking.slot
+
         result.append({
             "id": evaluation.id,
             "booking_id": booking.id,
@@ -954,10 +1057,14 @@ def evaluation_history():
             ]
         })
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "history": result
-    }), 200
+    }
+
+    set_cache(cache_key, response_data, timeout=300)
+
+    return jsonify(response_data), 200
 
 
 

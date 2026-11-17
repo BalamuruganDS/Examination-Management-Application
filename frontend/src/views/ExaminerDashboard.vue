@@ -68,11 +68,11 @@
               </div>
             </div>
             <div class="col-sm-6 col-xl">
-  <div class="examiner-stat-card">
-    <span>Completed Examinations</span>
-    <strong>{{ summary.completed_examinations }}</strong>
-  </div>
-</div>
+              <div class="examiner-stat-card">
+                <span>Completed Examinations</span>
+                <strong>{{ summary.completed_examinations }}</strong>
+              </div>
+            </div>
           </div>
 
           <div class="examiner-panel">
@@ -277,34 +277,22 @@
                     </td>
 
 
-<td class="text-nowrap">
-  <button
-    type="button"
-    class="btn btn-sm btn-slot-action me-2"
-    :disabled="!canEditSlot(slot)"
-    @click="editSlot(slot)"
-  >
-    Edit
-  </button>
+                    <td class="text-nowrap">
+                      <button type="button" class="btn btn-sm btn-slot-action me-2" :disabled="!canEditSlot(slot)"
+                        @click="editSlot(slot)">
+                        Edit
+                      </button>
 
-  <button
-    type="button"
-    class="btn btn-sm btn-slot-action btn-slot-delete me-2"
-    :disabled="!canDeleteSlot(slot)"
-    @click="deleteSlot(slot)"
-  >
-    Delete
-  </button>
+                      <button type="button" class="btn btn-sm btn-slot-action btn-slot-delete me-2"
+                        :disabled="!canDeleteSlot(slot)" @click="deleteSlot(slot)">
+                        Delete
+                      </button>
 
-  <button
-    type="button"
-    class="btn btn-sm btn-slot-action"
-    :disabled="!canCancelSlot(slot)"
-    @click="cancelSlot(slot)"
-  >
-    Cancel
-  </button>
-</td>
+                      <button type="button" class="btn btn-sm btn-slot-action" :disabled="!canCancelSlot(slot)"
+                        @click="cancelSlot(slot)">
+                        Cancel
+                      </button>
+                    </td>
 
 
 
@@ -414,7 +402,7 @@
                     <th>Roll Number</th>
                     <th>Examination</th>
                     <th>Date & Time</th>
-                    <th>Attendance Status</th>
+                    <th>Status</th>
                     <th>Evaluation Status</th>
                   </tr>
                 </thead>
@@ -551,8 +539,7 @@
 
                 <div class="col-md-6">
                   <label class="form-label">Department</label>
-                  <input v-model.trim="profileForm.department" type="text" class="form-control"
-                    disabled>
+                  <input v-model.trim="profileForm.department" type="text" class="form-control" disabled>
                 </div>
 
               </div>
@@ -772,14 +759,15 @@ export default {
         { id: "profile", label: "My Profile" },
       ],
       summary: {
-  assigned_examinations: 0,
-  total_slots: 0,
-  booked_students: 0,
-  pending_evaluations: 0,
-  completed_examinations: 0
-},
+        assigned_examinations: 0,
+        total_slots: 0,
+        booked_students: 0,
+        pending_evaluations: 0,
+        completed_examinations: 0
+      },
       upcomingSlots: [],
       examinations: [],
+      examinationHistory: [],
       slots: [],
       slotHistory: [],
       bookings: [],
@@ -903,7 +891,8 @@ export default {
         // Assignement
         this.summary = dashboard.summary;
         this.upcomingSlots = dashboard.upcoming_slots;
-        this.examinations = examinations.examinations;
+        this.examinations = examinations.examinations || [];
+        this.examinationHistory = examinations.examination_history || [];
         this.slots = slots.slots;
         this.slotHistory = slots.slot_history || [];
         this.bookings = bookings.bookings;
@@ -928,7 +917,8 @@ export default {
           this.upcomingSlots = data.upcoming_slots;
         } else if (section === "examinations") {
           const data = await this.apiRequest("/examinations");
-          this.examinations = data.examinations;
+          this.examinations = data.examinations || [];
+          this.examinationHistory = data.examination_history || [];
         } else if (section === "slots") {
           const data = await this.apiRequest("/slots");
 
@@ -992,34 +982,34 @@ export default {
       };
       this.showSlotModal = true;
     },
-    
-    
-async saveSlot() {
-  const exam = this.selectedExam;
 
-  if (!exam) {
-    this.slotModalError = "Please select an examination.";
-    return;
-  }
 
-  const start = this.slotForm.start_time;
-  const end = this.slotForm.end_time;
+    async saveSlot() {
+      const exam = this.selectedExam;
 
-  const [startHour, startMinute] = start.split(":").map(Number);
-  const [endHour, endMinute] = end.split(":").map(Number);
+      if (!exam) {
+        this.slotModalError = "Please select an examination.";
+        return;
+      }
 
-  const slotDuration =
-    (endHour * 60 + endMinute) -
-    (startHour * 60 + startMinute);
+      const start = this.slotForm.start_time;
+      const end = this.slotForm.end_time;
 
-  if (slotDuration !== Number(exam.duration)) {
-    this.slotModalError =
-      `Slot duration must be exactly ${exam.duration} minutes.`;
-    return;
-  }
+      const [startHour, startMinute] = start.split(":").map(Number);
+      const [endHour, endMinute] = end.split(":").map(Number);
 
-  this.slotModalError = "";
-  this.saving = true;
+      const slotDuration =
+        (endHour * 60 + endMinute) -
+        (startHour * 60 + startMinute);
+
+      if (slotDuration !== Number(exam.duration)) {
+        this.slotModalError =
+          `Slot duration must be exactly ${exam.duration} minutes.`;
+        return;
+      }
+
+      this.slotModalError = "";
+      this.saving = true;
 
 
       try {
@@ -1053,17 +1043,17 @@ async saveSlot() {
     },
 
 
-canEditSlot(slot) {
-  return slot.can_modify === true;
-},
+    canEditSlot(slot) {
+      return slot.can_modify === true;
+    },
 
-canDeleteSlot(slot) {
-  return slot.can_modify === true;
-},
+    canDeleteSlot(slot) {
+      return slot.can_modify === true;
+    },
 
-canCancelSlot(slot) {
-  return slot.can_modify === true;
-},
+    canCancelSlot(slot) {
+      return slot.can_modify === true;
+    },
 
 
     async deleteSlot(slot) {
@@ -1079,14 +1069,21 @@ canCancelSlot(slot) {
     },
 
     startEvaluation(booking) {
-      const exam = this.examinations.find(item => item.id === booking.examination_id);
+      const exam = [
+        ...this.examinations,
+        ...this.examinationHistory
+      ].find(item => Number(item.id) === Number(booking.examination_id));
 
-      if (!exam || !exam.rubrics.length) {
-        this.showMessage("No rubric criteria are configured for this examination.", "alert-warning");
+      if (!exam || !exam.rubrics || exam.rubrics.length === 0) {
+        this.showMessage(
+          "No rubric criteria are configured for this examination.",
+          "alert-warning"
+        );
         return;
       }
 
       this.selectedBooking = booking;
+
       this.evaluationCriteria = exam.rubrics.map(rubric => ({
         rubric_id: rubric.id,
         criterion_name: rubric.criterion_name,
@@ -1094,10 +1091,10 @@ canCancelSlot(slot) {
         weightage: Number(rubric.weightage),
         marks_awarded: 0
       }));
+
       this.evaluationRemarks = "";
       this.showEvaluationModal = true;
     },
-
     async submitEvaluation() {
       this.saving = true;
 
@@ -1237,29 +1234,29 @@ canCancelSlot(slot) {
       }
     },
 
-async cancelSlot(slot) {
-  const confirmed = window.confirm(
-    `Cancel the slot for ${slot.examination_name}? This action cannot be undone.`
-  );
+    async cancelSlot(slot) {
+      const confirmed = window.confirm(
+        `Cancel the slot for ${slot.examination_name}? This action cannot be undone.`
+      );
 
-  if (!confirmed) return;
+      if (!confirmed) return;
 
-  try {
-    await this.apiRequest(`/slots/${slot.id}/cancel`, {
-      method: "POST"
-    });
+      try {
+        await this.apiRequest(`/slots/${slot.id}/cancel`, {
+          method: "POST"
+        });
 
-    this.showMessage(
-      "Slot cancelled successfully.",
-      "alert-success"
-    );
+        this.showMessage(
+          "Slot cancelled successfully.",
+          "alert-success"
+        );
 
-    await this.loadAll();
+        await this.loadAll();
 
-  } catch (error) {
-    this.showMessage(error.message, "alert-danger");
-  }
-},
+      } catch (error) {
+        this.showMessage(error.message, "alert-danger");
+      }
+    },
 
 
   }

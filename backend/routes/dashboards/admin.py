@@ -8,6 +8,7 @@ from models import (
     User,
     Role,
     ExaminerProfile,
+    StudentProfile,
     Examination,
     ExaminationRubric,
     ExaminationExaminer,
@@ -17,16 +18,46 @@ from models import (
     EvaluationCriterion,
     BookingHistory,
     ExaminationSchedule,
-    
 )   
+
 from routes.decorators import role_required
-from datetime import datetime, date
+from datetime import datetime, date, time, timedelta
+from sqlalchemy import func, distinct
 from werkzeug.security import generate_password_hash
+from io import BytesIO
+from flask import send_file
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle
+)
+
+from services.cache_service import (
+    get_cache,
+    set_cache,
+    clear_cache_pattern
+)
+
+
+
 admin_bp = Blueprint(
     "admin",
     __name__,
     url_prefix="/api/admin"
 )
+
+
+def clear_examination_cache():
+    clear_cache_pattern("admin:examinations:*")
+
+def clear_schedule_cache():
+    clear_cache_pattern("admin:schedules:*")
+
 
 # GET - Admin dashboard statistics
 @admin_bp.route("/dashboard/stats", methods=["GET"])
@@ -104,25 +135,23 @@ def get_dashboard_overview():
 
     for exam in examinations:
 
-        # Ignore examinations without a scheduled date
+       
         if not exam.schedule:
             continue
 
         exam_date = exam.schedule.examination_date
 
-        # Ignore cancelled/deleted slots
+        
         active_slots = [
             slot for slot in exam.slots
             if slot.status not in ["Cancelled", "Deleted"]
         ]
 
-        # Total capacity across active slots
         total_capacity = sum(
             slot.maximum_student_capacity
             for slot in active_slots
         )
 
-        # Count all non-cancelled bookings
         total_bookings = sum(
             1
             for slot in active_slots
@@ -130,7 +159,6 @@ def get_dashboard_overview():
             if booking.status != "Cancelled"
         )
 
-        # Find the overall time range
         time_from = (
             min(slot.start_time for slot in active_slots).strftime("%H:%M")
             if active_slots else ""
@@ -152,7 +180,7 @@ def get_dashboard_overview():
             "capacity": total_capacity
         }
 
-        # 1. Booking period has ended, examination is still upcoming
+   
         if (
             exam.examination_status != "Draft"
             and exam.slot_booking_start <= now
@@ -160,14 +188,13 @@ def get_dashboard_overview():
         ):
             booking_period_examinations.append(exam_info)
 
-        # 2. Booking period is currently active
         if (
             exam.slot_booking_start <= now
             and now <= exam.slot_booking_end
         ):
             booking_period_examinations.append(exam_info)
 
-        # 3. Pending evaluations
+
         attended_bookings = [
             booking
             for slot in active_slots
@@ -198,6 +225,258 @@ def get_dashboard_overview():
         "booking_period_examinations": booking_period_examinations,
         "pending_evaluations": pending_evaluations
     }), 200
+
+def get_monthly_report_data(current_month=False):
+    today = date.today()
+    
+
+    if current_month:
+        start_date = today.replace(day=1)
+        end_date = today + timedelta(days=1)
+    else:
+        first_day_this_month = today.replace(day=1)
+        last_day_previous_month = first_day_this_month - timedelta(days=1)
+
+        start_date = last_day_previous_month.replace(day=1)
+        end_date = first_day_this_month
+
+    start_datetime = datetime.combine(start_date, time.min)
+    end_datetime = datetime.combine(end_date, time.min)
+
+
+    examinations_conducted = (
+        db.session.query(func.count(distinct(Examination.id)))
+        .join(ExaminationSlot)
+        .filter(
+            ExaminationSlot.date >= start_date,
+            ExaminationSlot.date < end_date,
+            ExaminationSlot.status == "Completed"
+        )
+        .scalar() or 0
+    )
+
+    # Bookings during the reporting month
+    bookings = (
+        Booking.query
+        .join(ExaminationSlot)
+        .filter(
+            ExaminationSlot.date >= start_date,
+            ExaminationSlot.date < end_date
+        )
+        .all()
+    )
+
+    completed_bookings = sum(
+        1 for booking in bookings
+        if booking.status == "Attended"
+    )
+
+    # Evaluations completed during the reporting month
+    evaluations = (
+        Evaluation.query
+        .join(Booking)
+        .join(ExaminationSlot)
+        .filter(
+            ExaminationSlot.date >= start_date,
+            ExaminationSlot.date < end_date,
+            Evaluation.status.in_(["Evaluated", "Published"]),
+            Evaluation.evaluation_date >= start_datetime,
+            Evaluation.evaluation_date < end_datetime
+        )
+        .all()
+    )
+
+    students_evaluated = len({
+        evaluation.booking.student_id
+        for evaluation in evaluations
+    })
+
+    evaluated_booking_ids = {
+        evaluation.booking_id
+        for evaluation in evaluations
+    }
+
+    pending_evaluations = sum(
+        1 for booking in bookings
+        if booking.status == "Attended"
+        and booking.id not in evaluated_booking_ids
+    )
+
+    # Examiner activity
+    examiner_counts = {}
+
+    for evaluation in evaluations:
+        examiner = evaluation.examiner
+
+        if examiner:
+            examiner_counts[examiner.name] = (
+                examiner_counts.get(examiner.name, 0) + 1
+            )
+
+    top_examiners = [
+        {
+            "name": name,
+            "evaluations": count
+        }
+        for name, count in sorted(
+            examiner_counts.items(),
+            key=lambda item: item[1],
+            reverse=True
+        )[:5]
+    ]
+
+    return {
+        "period": start_date.strftime("%B %Y"),
+        "start_date": start_date.isoformat(),
+        "end_date": (end_date - timedelta(days=1)).isoformat(),
+        "examinations_conducted": examinations_conducted,
+        "students_evaluated": students_evaluated,
+        "completed_bookings": completed_bookings,
+        "pending_evaluations": pending_evaluations,
+        "top_examiners": top_examiners
+    }
+
+@admin_bp.route("/reports/current", methods=["GET"])
+@role_required("Admin")
+def get_current_report():
+    report = get_monthly_report_data(current_month=True)
+
+    return jsonify({
+        "status": "success",
+        "report": report
+    }), 200
+
+
+@admin_bp.route("/reports/current/download", methods=["GET"])
+@role_required("Admin")
+def download_current_report():
+    report = get_monthly_report_data(current_month=True)
+
+    buffer = BytesIO()
+
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=45,
+        leftMargin=45,
+        topMargin=40,
+        bottomMargin=40
+    )
+
+    styles = getSampleStyleSheet()
+
+    styles["Title"].alignment = 1
+    styles["Title"].textColor = colors.HexColor("#702632")
+
+    content = []
+
+    content.append(
+        Paragraph("Monthly Examination Report", styles["Title"])
+    )
+
+    content.append(Spacer(1, 6))
+
+    period_style = styles["Normal"]
+    period_style.alignment = 1
+
+    content.append(
+        Paragraph(
+            f"<b>Reporting Period:</b> {report['period']}",
+            period_style
+        )
+    )
+
+    content.append(Spacer(1, 25))
+
+    # Statistics table
+    report_data = [
+        ["Metric", "Count"],
+        ["Examinations Conducted", report["examinations_conducted"]],
+        ["Students Evaluated", report["students_evaluated"]],
+        ["Completed Bookings", report["completed_bookings"]],
+        ["Pending Evaluations", report["pending_evaluations"]]
+    ]
+
+    statistics_table = Table(
+        report_data,
+        colWidths=[350, 150],
+        hAlign="CENTER"
+    )
+
+    table_style = [
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#702632")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CCCCCC")),
+        ("PADDING", (0, 0), (-1, -1), 9),
+        ("ALIGN", (1, 1), (1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]
+
+    statistics_table.setStyle(TableStyle(table_style))
+    content.append(statistics_table)
+
+    content.append(Spacer(1, 30))
+
+    content.append(
+        Paragraph("Most Active Examiners", styles["Heading2"])
+    )
+
+    # Examiner table
+    examiner_data = [["Examiner", "Evaluations"]]
+
+    for examiner in report["top_examiners"]:
+        examiner_data.append([
+            examiner["name"],
+            examiner["evaluations"]
+        ])
+
+    if len(examiner_data) == 1:
+        examiner_data.append(["No evaluations", 0])
+
+    examiner_table = Table(
+        examiner_data,
+        colWidths=[350, 150],
+        hAlign="CENTER"
+    )
+
+    examiner_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#702632")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CCCCCC")),
+        ("PADDING", (0, 0), (-1, -1), 9),
+        ("ALIGN", (1, 1), (1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+
+    content.append(examiner_table)
+
+    content.append(Spacer(1, 35))
+
+    footer_style = styles["Normal"]
+    footer_style.alignment = 1
+    footer_style.fontSize = 8
+    footer_style.textColor = colors.grey
+
+    content.append(
+        Paragraph(
+            f"Generated on {datetime.now().strftime('%d-%m-%Y %I:%M %p')} | Examination Management Portal",
+            footer_style
+        )
+    )
+
+    document.build(content)
+    buffer.seek(0)
+
+    filename = (
+        f"examination_report_{report['start_date'][:7]}.pdf"
+    )
+
+    return send_file(
+        buffer,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename
+    )
 
 
 # GET - View all courses
@@ -376,6 +655,121 @@ def delete_course(course_id):
         "message": "Course deleted successfully"
     }), 200
 
+
+def get_cancellation_source(booking):
+    if booking.status != "Cancelled":
+        return None
+
+    history = (
+        BookingHistory.query
+        .filter_by(booking_id=booking.id)
+        .filter(
+            BookingHistory.action.in_([
+                "Cancelled by Admin",
+                "Cancelled by Student",
+                "Slot Cancelled",
+                "Booking Cancelled"
+            ])
+        )
+        .order_by(BookingHistory.changed_at.desc())
+        .first()
+    )
+
+    if not history:
+        return None
+
+    if history.action in ["Cancelled by Admin", "Slot Cancelled"]:
+        return "Admin"
+
+    if history.action == "Cancelled by Student":
+        return "Student"
+
+    if history.changed_by == booking.student_id:
+        return "Student"
+
+    if history.changed_by is not None:
+        return "Admin"
+
+    return None
+
+
+# GET - List all registered students
+@admin_bp.route("/students", methods=["GET"])
+@role_required("Admin")
+def get_students():
+
+    students = (
+        User.query
+        .join(StudentProfile)
+        .join(Role)
+        .filter(Role.name == "Student")
+        .order_by(User.name.asc())
+        .all()
+    )
+
+    student_list = []
+
+    for student in students:
+        profile = student.student_profile
+
+        student_list.append({
+            "id": student.id,
+            "name": student.name,
+            "email": student.email,
+            "roll_number": profile.roll_number,
+            "department": profile.department,
+            "is_active": student.is_active,
+            "created_at": (
+                student.created_at.isoformat()
+                if student.created_at else None
+            )
+        })
+
+    return jsonify({
+        "status": "success",
+        "students": student_list
+    }), 200
+
+
+# GET - View one student's profile
+@admin_bp.route("/students/<int:student_id>", methods=["GET"])
+@role_required("Admin")
+def get_student(student_id):
+
+    student = (
+        User.query
+        .join(StudentProfile)
+        .join(Role)
+        .filter(
+            User.id == student_id,
+            Role.name == "Student"
+        )
+        .first()
+    )
+
+    if not student:
+        return jsonify({
+            "status": "error",
+            "message": "Student not found"
+        }), 404
+
+    profile = student.student_profile
+
+    return jsonify({
+        "status": "success",
+        "student": {
+            "id": student.id,
+            "name": student.name,
+            "email": student.email,
+            "roll_number": profile.roll_number,
+            "department": profile.department,
+            "is_active": student.is_active,
+            "created_at": (
+                student.created_at.isoformat()
+                if student.created_at else None
+            )
+        }
+    }), 200
 
 # Examiner Things starts here 
 
@@ -785,6 +1179,14 @@ def parse_datetime(value):
 @role_required("Admin")
 def get_examinations():
 
+    cache_key = "admin:examinations:list"
+
+    # Redis cache
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
+
     examinations = Examination.query.order_by(
         Examination.id.desc()
     ).all()
@@ -793,8 +1195,6 @@ def get_examinations():
         examination_to_dict(exam)
         for exam in examinations
     ]
-
-    # Separate active examinations from history
     active_examinations = [
         exam for exam in examination_list
         if exam["phase"] in [
@@ -814,13 +1214,18 @@ def get_examinations():
         if exam["phase"] == "Slot History"
     ]
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "examinations": draft_examinations + active_examinations,
         "draft_examinations": draft_examinations,
         "active_examinations": active_examinations,
         "slot_history": slot_history
-    }), 200
+    }
+
+    # 5 minutes
+    set_cache(cache_key, response_data, timeout=300)
+
+    return jsonify(response_data), 200
 
 
 
@@ -972,6 +1377,7 @@ def create_examination():
         db.session.add(schedule)
 
         db.session.commit()
+        clear_examination_cache()
 
         return jsonify({
             "status": "success",
@@ -984,10 +1390,17 @@ def create_examination():
         raise
 
 
-# GET - View one examination
+
 @admin_bp.route("/examinations/<int:examination_id>", methods=["GET"])
 @role_required("Admin")
 def get_examination(examination_id):
+
+    cache_key = f"admin:examinations:{examination_id}"
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
 
     examination = db.session.get(Examination, examination_id)
 
@@ -997,10 +1410,15 @@ def get_examination(examination_id):
             "message": "Examination not found"
         }), 404
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "examination": examination_to_dict(examination)
-    }), 200
+    }
+
+    set_cache(cache_key, response_data, timeout=300)
+
+    return jsonify(response_data), 200
+
 
 
 
@@ -1440,6 +1858,8 @@ def update_examination(examination_id):
 
         db.session.commit()
 
+        clear_examination_cache()
+
         return jsonify({
             "status": "success",
             "message": "Examination updated successfully"
@@ -1472,7 +1892,7 @@ def delete_examination(examination_id):
 
     db.session.delete(examination)
     db.session.commit()
-
+    clear_examination_cache()
     return jsonify({
         "status": "success",
         "message": "Examination deleted successfully"
@@ -1591,7 +2011,7 @@ def assign_examiners(examination_id):
             examination.examiner_assignments.append(assignment)
 
         db.session.commit()
-
+        clear_examination_cache()
         return jsonify({
             "status": "success",
             "message": "Examiner assignments updated successfully",
@@ -1726,7 +2146,7 @@ def is_slot_in_history(slot):
 @admin_bp.route("/bookings", methods=["GET"])
 @role_required("Admin")
 def get_all_bookings():
-
+    
     view = request.args.get("view", "active")
 
     query = Booking.query.join(
@@ -1798,7 +2218,8 @@ def get_all_bookings():
             "start_time": slot.start_time.strftime("%H:%M"),
             "end_time": slot.end_time.strftime("%H:%M"),
             "booking_date": booking.booking_date.isoformat(),
-            "booking_status": booking.status
+            "booking_status": booking.status,
+            "cancellation_source": get_cancellation_source(booking),
         })
 
     return jsonify({
@@ -1808,12 +2229,35 @@ def get_all_bookings():
 
 
 
-# SLOTS & BOOKINGS
 @admin_bp.route("/slots", methods=["GET"])
 @role_required("Admin")
 def get_all_slots():
 
     view = request.args.get("view", "active")
+    search = request.args.get("search", "").strip()
+    status = request.args.get("status", "").strip()
+    examination_id = request.args.get("examination_id", "").strip()
+
+    # Validate examination ID before checking cache
+    if examination_id:
+        try:
+            examination_id = int(examination_id)
+        except ValueError:
+            return jsonify({
+                "status": "error",
+                "message": "Invalid examination ID"
+            }), 400
+
+    # Unique cache key for each filter combination
+    cache_key = (
+        f"admin:schedules:list:"
+        f"{view}:{search}:{status}:{examination_id or 'all'}"
+    )
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
 
     query = (
         ExaminationSlot.query
@@ -1824,10 +2268,6 @@ def get_all_slots():
             ExaminationSlot.examiner_id == User.id
         )
     )
-
-    search = request.args.get("search", "").strip()
-    status = request.args.get("status", "").strip()
-    examination_id = request.args.get("examination_id", "").strip()
 
     if search:
         query = query.filter(
@@ -1843,14 +2283,6 @@ def get_all_slots():
         )
 
     if examination_id:
-        try:
-            examination_id = int(examination_id)
-        except ValueError:
-            return jsonify({
-                "status": "error",
-                "message": "Invalid examination ID"
-            }), 400
-
         query = query.filter(
             ExaminationSlot.examination_id == examination_id
         )
@@ -1888,10 +2320,16 @@ def get_all_slots():
             "meeting_link": slot.meeting_link
         })
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "slots": slot_list
-    }), 200
+    }
+
+    set_cache(cache_key, response_data, timeout=120)
+
+    return jsonify(response_data), 200
+
+
 def refresh_slot_capacity(slot):
     """Recalculate available seats and slot status."""
 
@@ -1914,9 +2352,17 @@ def refresh_slot_capacity(slot):
 
 
 # GET - View one slot
+
 @admin_bp.route("/slots/<int:slot_id>", methods=["GET"])
 @role_required("Admin")
 def get_slot_details(slot_id):
+
+    cache_key = f"admin:schedules:slot:{slot_id}"
+
+    cached_data = get_cache(cache_key)
+
+    if cached_data is not None:
+        return jsonify(cached_data), 200
 
     slot = db.session.get(ExaminationSlot, slot_id)
 
@@ -1930,7 +2376,7 @@ def get_slot_details(slot_id):
         slot_id=slot.id
     ).all()
 
-    return jsonify({
+    response_data = {
         "status": "success",
         "slot": {
             "id": slot.id,
@@ -1954,7 +2400,11 @@ def get_slot_details(slot_id):
                 for booking in bookings
             ]
         }
-    }), 200
+    }
+
+    set_cache(cache_key, response_data, timeout=120)
+
+    return jsonify(response_data), 200
 
 
 # PUT - Cancel a slot
@@ -1994,7 +2444,7 @@ def cancel_slot(slot_id):
                 student_id=booking.student_id,
                 old_slot_id=slot.id,
                 new_slot_id=None,
-                action="Slot Cancelled",
+                action="Cancelled by Admin",
                 changed_by=int(get_jwt_identity())
             ))
 
@@ -2051,6 +2501,7 @@ def get_booking_details(booking_id):
             "start_time": slot.start_time.strftime("%H:%M"),
             "end_time": slot.end_time.strftime("%H:%M"),
             "status": booking.status,
+            "cancellation_source": get_cancellation_source(booking),
             "history": [
                 {
                     "action": item.action,
@@ -2097,7 +2548,7 @@ def cancel_booking(booking_id):
             student_id=booking.student_id,
             old_slot_id=old_slot.id,
             new_slot_id=None,
-            action="Booking Cancelled",
+            action="Cancelled by Admin",
             changed_by=int(get_jwt_identity())
         ))
 

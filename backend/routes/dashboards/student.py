@@ -6,6 +6,14 @@ from sqlalchemy import update, case, or_
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import joinedload
 from extensions import db
+
+from pathlib import Path
+from uuid import uuid4
+
+from flask import send_file
+from celery.result import AsyncResult
+import redis
+
 from models import (
     User,
     StudentProfile,
@@ -16,6 +24,8 @@ from models import (
     Evaluation
 )
 from routes.decorators import role_required
+from services.cache_service import clear_cache_pattern
+
 
 student_bp = Blueprint(
     "student",
@@ -26,6 +36,14 @@ student_bp = Blueprint(
 
 def get_student_id():
     return int(get_jwt_identity())
+
+def get_export_redis():
+    return redis.Redis.from_url(
+        "redis://localhost:6379/1",
+        decode_responses=True
+    )
+
+
 def finalize_expired_bookings(student_id=None):
     now = datetime.now()
 
@@ -50,6 +68,39 @@ def finalize_expired_bookings(student_id=None):
 
     if expired_bookings:
         db.session.commit()
+
+def get_cancellation_source(booking):
+    if booking.status != "Cancelled":
+        return None
+
+    history = (
+        BookingHistory.query
+        .filter_by(booking_id=booking.id)
+        .filter(
+            BookingHistory.action.in_([
+                "Cancelled by Admin",
+                "Cancelled by Student",
+                "Slot Cancelled",
+                "Booking Cancelled"
+            ])
+        )
+        .order_by(BookingHistory.changed_at.desc())
+        .first()
+    )
+
+    if not history:
+        return None
+
+    if history.action in ["Cancelled by Admin", "Slot Cancelled"]:
+        return "Admin"
+
+    if history.action == "Cancelled by Student":
+        return "Student"
+    return (
+        "Student"
+        if history.changed_by == booking.student_id
+        else "Admin"
+    )
 
 def get_slot_data(slot):
     examination = slot.examination
@@ -102,6 +153,7 @@ def get_booking_data(booking):
         "booking_date": booking.booking_date.isoformat(),
         "slot_booking_end": slot.examination.slot_booking_end.isoformat(),
         "booking_status": booking.status,
+        "cancellation_source": get_cancellation_source(booking),
 
         "evaluation_status": (
     "Absent"
@@ -345,6 +397,7 @@ def dashboard():
 
 
 # POST - Book an examination slot
+# from tasks.reminder_tasks import send_booking_confirmation
 @student_bp.route("/bookings", methods=["POST"])
 @role_required("Student")
 def book_slot():
@@ -490,6 +543,14 @@ def book_slot():
 
         db.session.commit()
 
+        try:
+            from tasks.reminder_tasks import send_booking_confirmation
+            send_booking_confirmation.delay(booking.id)
+        except Exception as error:
+            
+            print(f"Could not queue booking confirmation: {error}")
+
+
         return jsonify({
             "status": "success",
             "message": "Examination slot booked successfully",
@@ -581,7 +642,7 @@ def cancel_booking(booking_id):
             student_id=student_id,
             old_slot_id=slot.id,
             new_slot_id=None,
-            action="Booking Cancelled",
+            action="Cancelled by Student",
             changed_by=student_id
         ))
 
@@ -738,3 +799,160 @@ def update_profile():
     except Exception:
         db.session.rollback()
         raise
+
+
+
+# Backend things 
+
+
+@student_bp.route("/export-history", methods=["POST"])
+@role_required("Student")
+def request_history_export():
+    from tasks.export_tasks import export_student_history
+
+    student_id = get_student_id()
+    task_id = str(uuid4())
+
+    redis_client = get_export_redis()
+
+    try:
+        # Store which student owns this export task.
+        redis_client.setex(
+            f"student_export:{task_id}",
+            86400,
+            str(student_id)
+        )
+
+        export_student_history.apply_async(
+            args=[student_id],
+            task_id=task_id
+        )
+
+        return jsonify({
+            "status": "success",
+            "message": "Your export has been queued",
+            "task_id": task_id
+        }), 202
+
+    except Exception as error:
+        redis_client.delete(f"student_export:{task_id}")
+
+        return jsonify({
+            "status": "error",
+            "message": "Could not start the export"
+        }), 500
+
+
+@student_bp.route(
+    "/export-history/<task_id>",
+    methods=["GET"]
+)
+@role_required("Student")
+def check_history_export(task_id):
+    student_id = get_student_id()
+
+    redis_client = get_export_redis()
+    owner = redis_client.get(f"student_export:{task_id}")
+
+    if owner is None:
+        return jsonify({
+            "status": "error",
+            "message": "Export not found or expired"
+        }), 404
+
+    if owner != str(student_id):
+        return jsonify({
+            "status": "error",
+            "message": "You cannot access this export"
+        }), 403
+
+    from celery_app import celery
+
+    task = AsyncResult(task_id, app=celery)
+
+    if task.state == "SUCCESS":
+        result = task.result
+
+        return jsonify({
+            "status": result.get("status", "success"),
+            "task_status": "SUCCESS",
+            "total_records": result.get("total_records", 0),
+            "download_url": (
+                f"/api/student/export-history/{task_id}/download"
+                if result.get("status") == "success"
+                else None
+            )
+        }), 200
+
+    if task.state == "FAILURE":
+        return jsonify({
+            "status": "failed",
+            "task_status": "FAILURE",
+            "message": "Export generation failed"
+        }), 200
+
+    return jsonify({
+        "status": "processing",
+        "task_status": task.state
+    }), 200
+
+
+
+@student_bp.route(
+    "/export-history/<task_id>/download",
+    methods=["GET"]
+)
+@role_required("Student")
+def download_history_export(task_id):
+    student_id = get_student_id()
+
+    redis_client = get_export_redis()
+    owner = redis_client.get(f"student_export:{task_id}")
+
+    if owner is None:
+        return jsonify({
+            "status": "error",
+            "message": "Export not found or expired"
+        }), 404
+
+    if owner != str(student_id):
+        return jsonify({
+            "status": "error",
+            "message": "You cannot download this export"
+        }), 403
+
+    from celery_app import celery
+
+    task = AsyncResult(task_id, app=celery)
+
+    if task.state != "SUCCESS":
+        return jsonify({
+            "status": "error",
+            "message": "Export is not ready yet"
+        }), 409
+
+    result = task.result
+
+    if not isinstance(result, dict) or result.get("status") != "success":
+        return jsonify({
+            "status": "error",
+            "message": "Export generation failed"
+        }), 409
+
+    export_folder = (
+        Path(__file__).resolve().parents[2] / "exports"
+    )
+    file_path = export_folder / f"{task_id}.csv"
+
+    if not file_path.is_file():
+        return jsonify({
+            "status": "error",
+            "message": "Export file no longer exists"
+        }), 404
+
+    return send_file(
+        file_path,
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="examination_history.csv"
+    )
