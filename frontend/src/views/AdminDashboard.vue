@@ -1553,8 +1553,6 @@
                     </div>
 
                 </div>
-
-
                 <!-- RESCHEDULE MODAL -->
                 <div v-if="showRescheduleModal && selectedBooking" class="booking-modal-overlay"
                     @click.self="showRescheduleModal = false">
@@ -2272,10 +2270,7 @@
             </div>
 
 
-            <section v-else class="content-card">
-                <h5>{{ currentTitle }}</h5>
-                <p>This section will be developed next.</p>
-            </section>
+    
 
 
 

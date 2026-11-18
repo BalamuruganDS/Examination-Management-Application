@@ -205,15 +205,15 @@
                                             {{ formatTime(slot.start_time) }} - {{ formatTime(slot.end_time) }}
                                         </td>
                                         <td>{{ slot.available_seats }}</td>
+                                        <td class="text-nowrap">
+                                            <button type="button" class="btn btn-sm btn-student-view me-1"
+                                                @click="viewSlotDetails(slot)">
+                                                View
+                                            </button>
 
-                                        <td>
                                             <button type="button" class="btn btn-sm btn-primary"
                                                 :disabled="bookingSlotId === slot.id" @click="bookSlot(slot)">
-                                                {{
-                                                    bookingSlotId === slot.id
-                                                        ? "Booking..."
-                                                        : "Book"
-                                                }}
+                                                {{ bookingSlotId === slot.id ? "Booking..." : "Book" }}
                                             </button>
                                         </td>
                                     </tr>
@@ -262,9 +262,9 @@
 
                                         <td class="text-nowrap">
 
-                                            <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                            <button type="button" class="btn btn-sm btn-student-view me-1"
                                                 @click="viewBookingDetails(booking)">
-                                                View Details
+                                                Details
                                             </button>
 
                                             <button v-if="canCancelBooking(booking)" type="button"
@@ -363,144 +363,132 @@
 
                 </section>
 
-                
-<!-- HISTORY AND RESULTS -->
-<section v-else-if="activeSection === 'history'">
 
-    <div class="student-panel">
+                <!-- HISTORY AND RESULTS -->
+                <section v-else-if="activeSection === 'history'">
 
-        
-<div class="student-section-heading d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <h5>Booking History & Results</h5>
-
-    <button
-        class="btn btn-primary"
-        @click="requestHistoryExport"
-        :disabled="exportLoading"
-    >
-        <span v-if="exportLoading">
-            Generating...
-        </span>
-
-        <span v-else>
-            Export Examination History
-        </span>
-    </button>
-</div>
-
-<div v-if="exportMessage" class="alert mt-3"
-    :class="exportError ? 'alert-danger' : 'alert-info'">
-
-    {{ exportMessage }}
-
-    <button
-        v-if="exportDownloadUrl"
-        class="btn btn-sm btn-success ms-2"
-        @click="downloadHistoryExport"
-    >
-        Download CSV
-    </button>
-</div>
+                    <div class="student-panel">
 
 
-        <!-- SEARCH AND FILTER -->
-        <div class="student-exam-filter-controls history-filter-controls mb-3">
+                        <div
+                            class="student-section-heading d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <h5>Booking History & Results</h5>
 
-            <input
-                type="text"
-                class="form-control"
-                v-model="historySearchText"
-                placeholder="Search examination or course..."
-            >
+                            <button class="btn btn-primary" @click="requestHistoryExport" :disabled="exportLoading">
+                                <span v-if="exportLoading">
+                                    Generating...
+                                </span>
 
-            <select
-                class="form-select"
-                v-model="historyStatusFilter"
-            >
-                <option value="">All Statuses</option>
-                <option value="Cancelled by Admin">Cancelled by Admin</option>
-                <option value="Cancelled by Student">Cancelled by Student</option>
-                <option value="Attended Exam">Attended Exam</option>
-                <option value="Absent">Absent</option>
-                <option value="Booked">Booked</option>
-            </select>
+                                <span v-else>
+                                    Export Examination History
+                                </span>
+                            </button>
+                        </div>
 
-        </div>
+                        <div v-if="exportMessage" class="alert mt-3"
+                            :class="exportError ? 'alert-danger' : 'alert-info'">
 
-        <div v-if="dashboard.bookings.length === 0" class="student-empty">
-            No booking history found.
-        </div>
+                            {{ exportMessage }}
 
-        <div
-            v-else-if="filteredBookingHistory.length === 0"
-            class="student-empty"
-        >
-            No matching examinations found.
-        </div>
+                            <button v-if="exportDownloadUrl" class="btn btn-sm btn-success ms-2"
+                                @click="downloadHistoryExport">
+                                Download CSV
+                            </button>
+                        </div>
 
-        <div v-else class="table-responsive">
 
-            <table class="table table-hover">
+                        <!-- SEARCH AND FILTER -->
+                        <div class="student-exam-filter-controls history-filter-controls mb-3">
 
-                <thead>
-                    <tr>
-                        <th>Examination</th>
-                        <th>Course</th>
-                        <th>Date</th>
-                        <th>Time</th>
-                        <th>Status</th>
-                        <th>Evaluation</th>
-                        <th>Marks</th>
-                    </tr>
-                </thead>
+                            <input type="text" class="form-control" v-model="historySearchText"
+                                placeholder="Search examination or course...">
 
-                <tbody>
-                    <tr
-                        v-for="booking in filteredBookingHistory"
-                        :key="booking.id"
-                    >
-                        <td>{{ booking.examination_name }}</td>
+                            <select class="form-select" v-model="historyStatusFilter">
+                                <option value="">All Statuses</option>
+                                <option value="Cancelled by Admin">Cancelled by Admin</option>
+                                <option value="Cancelled by Student">Cancelled by Student</option>
+                                <option value="Attended Exam">Attended Exam</option>
+                                <option value="Absent">Absent</option>
+                                <option value="Booked">Booked</option>
+                            </select>
 
-                        <td>{{ booking.course_name }}</td>
+                        </div>
 
-                        <td>{{ formatDate(booking.date) }}</td>
+                        <div v-if="dashboard.bookings.length === 0" class="student-empty">
+                            No booking history found.
+                        </div>
 
-                        <td>
-                            {{ formatTime(booking.start_time) }} -
-                            {{ formatTime(booking.end_time) }}
-                        </td>
+                        <div v-else-if="filteredBookingHistory.length === 0" class="student-empty">
+                            No matching examinations found.
+                        </div>
 
-                        <td>
-                            <span class="student-booking-status">
-                                {{ formatBookingStatus(booking) }}
-                            </span>
-                        </td>
+                        <div v-else class="table-responsive">
 
-                        <td>
-                            {{ booking.booking_status === "Absent"
-                                ? "Absent"
-                                : booking.evaluation_status
-                            }}
-                        </td>
+                            <table class="table table-hover">
 
-                        <td>
-                            {{ booking.booking_status === "Absent"
-                                ? "Absent"
-                                : booking.total_marks === null
-                                    ? "Not published"
-                                    : booking.total_marks + " / " + booking.maximum_marks
-                            }}
-                        </td>
-                    </tr>
-                </tbody>
+                                <thead>
+                                    <tr>
+                                        <th>Examination</th>
+                                        <th>Course</th>
+                                        <th>Date</th>
+                                        <th>Time</th>
+                                        <th>Status</th>
+                                        <th>Evaluation</th>
+                                        <th>Marks</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
 
-            </table>
+                                <tbody>
+                                    <tr v-for="booking in filteredBookingHistory" :key="booking.id">
+                                        <td>{{ booking.examination_name }}</td>
 
-        </div>
+                                        <td>{{ booking.course_name }}</td>
 
-    </div>
+                                        <td>{{ formatDate(booking.date) }}</td>
 
-</section>
+                                        <td>
+                                            {{ formatTime(booking.start_time) }} -
+                                            {{ formatTime(booking.end_time) }}
+                                        </td>
+
+                                        <td>
+                                            <span class="student-booking-status">
+                                                {{ formatBookingStatus(booking) }}
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            {{ booking.booking_status === "Absent"
+                                                ? "Absent"
+                                                : booking.evaluation_status
+                                            }}
+                                        </td>
+
+                                        <td>
+                                            {{ booking.booking_status === "Absent"
+                                                ? "Absent"
+                                                : booking.total_marks === null
+                                                    ? "Not published"
+                                                    : booking.total_marks + " / " + booking.maximum_marks
+                                            }}
+                                        </td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-student-view me-1"
+                                                @click="viewBookingDetails(booking)">
+                                                View
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    </div>
+
+                </section>
 
 
                 <!-- PROFILE -->
@@ -619,103 +607,171 @@
 
     </div>
 
-    
-<!-- BOOKING DETAILS MODAL -->
-<div v-if="showBookingDetailsModal && selectedBooking"
-     class="booking-modal-overlay"
-     @click.self="showBookingDetailsModal = false">
+    <!-- AVAILABLE SLOT DETAILS MODAL -->
+    <div v-if="showSlotDetailsModal && selectedSlot" class="student-modal-backdrop"
+        @click.self="showSlotDetailsModal = false">
+        <div class="student-modal">
 
-    <div class="booking-modal">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5>{{ selectedSlot.examination_name }}</h5>
 
-        <div class="booking-modal-header">
-            <h5>Booking Details</h5>
-            <button class="booking-modal-close"
-                    @click="showBookingDetailsModal = false">
-                &times;
-            </button>
-        </div>
-
-        <div class="booking-modal-body">
+                <button class="btn-close" @click="showSlotDetailsModal = false"></button>
+            </div>
 
             <div class="booking-details-grid">
 
                 <div>
-                    <span>Student</span>
-                    <strong>{{ selectedBooking.student_name }}</strong>
-                </div>
-
-                <div>
-                    <span>Email</span>
-                    <strong>{{ selectedBooking.student_email }}</strong>
-                </div>
-
-                <div>
-                    <span>Examination</span>
-                    <strong>{{ selectedBooking.examination_name }}</strong>
-                </div>
-
-                <div>
                     <span>Course</span>
-                    <strong>{{ selectedBooking.course_name }}</strong>
+                    <strong>{{ selectedSlot.course_name }}</strong>
+                </div>
+
+                <div>
+                    <span>Examination Type</span>
+                    <strong>{{ selectedSlot.examination_type }}</strong>
                 </div>
 
                 <div>
                     <span>Examiner</span>
-                    <strong>{{ selectedBooking.examiner_name }}</strong>
+                    <strong>{{ selectedSlot.examiner_name || "-" }}</strong>
                 </div>
 
                 <div>
                     <span>Date</span>
-                    <strong>{{ formatDate(selectedBooking.date) }}</strong>
+                    <strong>{{ formatDate(selectedSlot.date) }}</strong>
                 </div>
 
                 <div>
                     <span>Time</span>
                     <strong>
-                        {{ formatTime(selectedBooking.start_time) }}
-                        - {{ formatTime(selectedBooking.end_time) }}
+                        {{ formatTime(selectedSlot.start_time) }}
+                        - {{ formatTime(selectedSlot.end_time) }}
                     </strong>
                 </div>
 
                 <div>
-                    <span>Status</span>
-                    <strong>{{ selectedBooking.status }}</strong>
+                    <span>Available Seats</span>
+                    <strong>{{ selectedSlot.available_seats }}</strong>
+                </div>
+
+                <div>
+                    <span>Duration</span>
+                    <strong>{{ selectedSlot.duration }} minutes</strong>
+                </div>
+
+                <div>
+                    <span>Maximum Marks</span>
+                    <strong>{{ selectedSlot.maximum_marks }}</strong>
+                </div>
+
+                <div>
+                    <span>Booking Deadline</span>
+                    <strong>{{ formatDateTime(selectedSlot.slot_booking_end) }}</strong>
                 </div>
 
             </div>
 
-            <div class="booking-history-section">
+            <div class="mt-4 d-flex justify-content-end gap-2">
 
-                <h6>Booking History</h6>
+                <button class="btn btn-luxe-edit" @click="showSlotDetailsModal = false">
+                    Close
+                </button>
 
-                <div v-if="!selectedBooking.history ||
-                           selectedBooking.history.length === 0">
-                    No changes recorded.
-                </div>
-
-                <div v-for="(item, index) in selectedBooking.history"
-                     :key="index"
-                     class="booking-history-item">
-
-                    <strong>{{ item.action }}</strong>
-
-                    <span>{{ formatDateTime(item.changed_at) }}</span>
-
-                </div>
+                <button class="btn btn-primary" :disabled="bookingSlotId === selectedSlot.id"
+                    @click="bookSlot(selectedSlot)">
+                    Book Slot
+                </button>
 
             </div>
 
         </div>
-
-        <div class="booking-modal-footer">
-            <button class="btn btn-luxe-edit"
-                    @click="showBookingDetailsModal = false">
-                Close
-            </button>
-        </div>
-
     </div>
-</div>
+
+
+    <!-- BOOKING DETAILS MODAL -->
+    <div v-if="showBookingDetailsModal && selectedBooking" class="booking-modal-overlay"
+        @click.self="showBookingDetailsModal = false">
+
+        <div class="booking-modal">
+
+            <div class="booking-modal-header">
+                <h5>Booking Details</h5>
+                <button class="booking-modal-close" @click="showBookingDetailsModal = false">
+                    &times;
+                </button>
+            </div>
+
+            <div class="booking-modal-body">
+
+                <div class="booking-details-grid">
+
+                    <div>
+                        <span>Student</span>
+                        <strong>{{ dashboard.profile.name || "-" }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Email</span>
+                        <strong>{{ dashboard.profile.email || "-" }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Examination</span>
+                        <strong>{{ selectedBooking.examination_name }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Course</span>
+                        <strong>{{ selectedBooking.course_name }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Examiner</span>
+                        <strong>{{ selectedBooking.examiner_name || "-" }}</strong>
+                    </div>
+                    <div>
+                        <span>Date</span>
+                        <strong>{{ formatDate(selectedBooking.date) }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Time</span>
+                        <strong>
+                            {{ formatTime(selectedBooking.start_time) }}
+                            - {{ formatTime(selectedBooking.end_time) }}
+                        </strong>
+                    </div>
+
+                    <strong>{{ selectedBooking.booking_status || "-" }}</strong>
+
+                </div>
+
+                <div class="booking-history-section">
+
+                    <h6>Booking History</h6>
+
+                    <div v-if="getBookingHistory(selectedBooking.id).length === 0">
+                        No changes recorded.
+                    </div>
+
+                    <div v-for="item in getBookingHistory(selectedBooking.id)" :key="item.id"
+                        class="booking-history-item">
+                        <strong>{{ item.action }}</strong>
+
+                        <span>{{ item.changed_at }}</span>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="booking-modal-footer">
+                <button class="btn btn-luxe-edit" @click="showBookingDetailsModal = false">
+                    Close
+                </button>
+            </div>
+
+        </div>
+    </div>
 
 </template>
 
@@ -751,6 +807,7 @@ export default {
             successMessage: "",
 
 
+
             activeSection: "home",
             searchText: "",
             selectedExamination: null,
@@ -762,9 +819,13 @@ export default {
             examinationTab: "available",
             slotSearchText: "",
             historySearchText: "",
-historyStatusFilter: "",
+            historyStatusFilter: "",
             availableTypeFilter: "",
             selectedBooking: null,
+            showBookingDetailsModal: false,
+
+            selectedSlot: null,
+            showSlotDetailsModal: false,
 
             dashboard: {
                 profile: {},
@@ -791,14 +852,14 @@ historyStatusFilter: "",
                 department: ""
             },
 
-// CSV export things
+            // CSV export things
             exportLoading: false,
-exportTaskId: null,
-exportStatus: "",
-exportMessage: "",
-exportDownloadUrl: null,
-exportError: false,
-exportPollTimer: null,
+            exportTaskId: null,
+            exportStatus: "",
+            exportMessage: "",
+            exportDownloadUrl: null,
+            exportError: false,
+            exportPollTimer: null,
 
 
         };
@@ -846,26 +907,26 @@ exportPollTimer: null,
             );
         },
         filteredBookingHistory() {
-    const search = this.historySearchText.toLowerCase().trim();
+            const search = this.historySearchText.toLowerCase().trim();
 
-    return this.dashboard.bookings.filter(booking => {
-        const status = this.formatBookingStatus(booking);
+            return this.dashboard.bookings.filter(booking => {
+                const status = this.formatBookingStatus(booking);
 
-        const matchesSearch = [
-            booking.examination_name,
-            booking.course_name,
-            booking.booking_status
-        ].some(value =>
-            String(value || "").toLowerCase().includes(search)
-        );
+                const matchesSearch = [
+                    booking.examination_name,
+                    booking.course_name,
+                    booking.booking_status
+                ].some(value =>
+                    String(value || "").toLowerCase().includes(search)
+                );
 
-        const matchesStatus =
-            !this.historyStatusFilter ||
-            status === this.historyStatusFilter;
+                const matchesStatus =
+                    !this.historyStatusFilter ||
+                    status === this.historyStatusFilter;
 
-        return matchesSearch && matchesStatus;
-    });
-},
+                return matchesSearch && matchesStatus;
+            });
+        },
         bookedSlots() {
             return this.dashboard.bookings.filter(
                 booking => booking.booking_status === "Booked"
@@ -907,10 +968,10 @@ exportPollTimer: null,
         this.loadDashboard();
     },
     beforeUnmount() {
-    if (this.exportPollTimer) {
-        clearTimeout(this.exportPollTimer);
-    }
-        },
+        if (this.exportPollTimer) {
+            clearTimeout(this.exportPollTimer);
+        }
+    },
 
     methods: {
 
@@ -950,7 +1011,11 @@ exportPollTimer: null,
         viewExamination(examination) {
             this.selectedExamination = examination;
         },
-
+        getBookingHistory(bookingId) {
+            return this.dashboard.history.filter(
+                item => item.booking_id === bookingId
+            );
+        },
         async bookSlot(slot) {
             if (this.bookingSlotId !== null) return;
 
@@ -1124,6 +1189,7 @@ exportPollTimer: null,
         },
         viewBookingDetails(booking) {
             this.selectedBooking = booking;
+            this.showBookingDetailsModal = true;
         },
         formatTime(value) {
             if (!value) return "-";
@@ -1142,8 +1208,6 @@ exportPollTimer: null,
 
         formatDate(value) {
             if (!value) return "-";
-
-            // Handles YYYY-MM-DD and ISO date-time values
             const datePart = value.split("T")[0];
             const [year, month, day] = datePart.split("-");
 
@@ -1152,135 +1216,175 @@ exportPollTimer: null,
             return `${day}:${month}:${year}`;
         },
         formatBookingStatus(booking) {
-    if (booking.booking_status === "Cancelled") {
-        return booking.cancellation_source
-            ? `Cancelled by ${booking.cancellation_source}`
-            : "Cancelled";
-    }
+            if (booking.booking_status === "Cancelled") {
+                return booking.cancellation_source
+                    ? `Cancelled by ${booking.cancellation_source}`
+                    : "Cancelled";
+            }
 
-    if (booking.booking_status === "Attended") {
-        return "Attended Exam";
-    }
+            if (booking.booking_status === "Attended") {
+                return "Attended Exam";
+            }
 
-    return booking.booking_status;
+            return booking.booking_status;
+        },
+
+        async requestHistoryExport() {
+            if (this.exportLoading) return;
+
+            this.exportLoading = true;
+            this.exportMessage = "Your export is being prepared...";
+            this.exportDownloadUrl = null;
+            this.exportError = false;
+
+            try {
+                const response = await fetch(
+                    "http://localhost:5000/api/student/export-history",
+                    {
+                        method: "POST",
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Export request failed.");
+                }
+
+                this.exportTaskId = data.task_id;
+                this.exportStatus = "PENDING";
+
+                this.checkHistoryExport();
+
+            } catch (error) {
+                this.exportMessage = error.message;
+                this.exportError = true;
+                this.exportLoading = false;
+            }
+        },
+
+        async checkHistoryExport() {
+            if (!this.exportTaskId) return;
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/student/export-history/${this.exportTaskId}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to check export.");
+                }
+
+                this.exportStatus = data.task_status;
+
+                if (data.task_status === "SUCCESS" && data.status === "success") {
+                    this.exportDownloadUrl = data.download_url;
+                    this.exportMessage = "Your examination history is ready!";
+                    this.exportLoading = false;
+                    return;
+                }
+
+                if (data.task_status === "FAILURE" || data.status === "failed") {
+                    throw new Error(data.message || "Export generation failed.");
+                }
+
+                this.exportMessage = "Generating your CSV file...";
+
+                this.exportPollTimer = setTimeout(
+                    () => this.checkHistoryExport(),
+                    3000
+                );
+
+            } catch (error) {
+                this.exportMessage = error.message;
+                this.exportError = true;
+                this.exportLoading = false;
+            }
+        },
+
+        async downloadHistoryExport() {
+            try {
+                const response = await fetch(
+                    `http://localhost:5000${this.exportDownloadUrl}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${this.token}`
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to download CSV file.");
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "examination_history.csv";
+
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+
+                window.URL.revokeObjectURL(url);
+
+                this.exportMessage = "CSV downloaded successfully!";
+            } catch (error) {
+                this.exportMessage = error.message;
+                this.exportError = true;
+            }
+        },
+
+        viewSlotDetails(slot) {
+            this.selectedSlot = slot;
+            this.showSlotDetailsModal = true;
+        },
+        formatDateTime(value) {
+            if (!value) return "-";
+
+            const date = new Date(value);
+
+            return date.toLocaleString("en-IN", {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true
+            });
+        },
+
+        formatDate(value) {
+    if (!value) return "-";
+
+    return new Date(value + "T00:00:00").toLocaleDateString("en-IN");
 },
 
-async requestHistoryExport() {
-    if (this.exportLoading) return;
+formatTime(value) {
+    if (!value) return "-";
 
-    this.exportLoading = true;
-    this.exportMessage = "Your export is being prepared...";
-    this.exportDownloadUrl = null;
-    this.exportError = false;
+    const [hours, minutes] = value.split(":");
+    const date = new Date();
 
-    try {
-        const response = await fetch(
-            "http://localhost:5000/api/student/export-history",
-            {
-                method: "POST",
-                headers: {
-                    Authorization: `Bearer ${this.token}`
-                }
-            }
-        );
+    date.setHours(Number(hours), Number(minutes), 0, 0);
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "Export request failed.");
-        }
-
-        this.exportTaskId = data.task_id;
-        this.exportStatus = "PENDING";
-
-        this.checkHistoryExport();
-
-    } catch (error) {
-        this.exportMessage = error.message;
-        this.exportError = true;
-        this.exportLoading = false;
-    }
-},
-
-async checkHistoryExport() {
-    if (!this.exportTaskId) return;
-
-    try {
-        const response = await fetch(
-            `http://localhost:5000/api/student/export-history/${this.exportTaskId}`,
-            {
-                headers: {
-                    Authorization: `Bearer ${this.token}`
-                }
-            }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to check export.");
-        }
-
-        this.exportStatus = data.task_status;
-
-        if (data.task_status === "SUCCESS" && data.status === "success") {
-            this.exportDownloadUrl = data.download_url;
-            this.exportMessage = "Your examination history is ready!";
-            this.exportLoading = false;
-            return;
-        }
-
-        if (data.task_status === "FAILURE" || data.status === "failed") {
-            throw new Error(data.message || "Export generation failed.");
-        }
-
-        this.exportMessage = "Generating your CSV file...";
-
-        this.exportPollTimer = setTimeout(
-            () => this.checkHistoryExport(),
-            3000
-        );
-
-    } catch (error) {
-        this.exportMessage = error.message;
-        this.exportError = true;
-        this.exportLoading = false;
-    }
-},
-
-async downloadHistoryExport() {
-    try {
-        const response = await fetch(
-            `http://localhost:5000${this.exportDownloadUrl}`,
-            {
-                headers: {
-                    Authorization: `Bearer ${this.token}`
-                }
-            }
-        );
-
-        if (!response.ok) {
-            throw new Error("Unable to download CSV file.");
-        }
-
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "examination_history.csv";
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        window.URL.revokeObjectURL(url);
-
-        this.exportMessage = "CSV downloaded successfully!";
-    } catch (error) {
-        this.exportMessage = error.message;
-        this.exportError = true;
-    }
+    return date.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+    });
 },
 
 

@@ -377,7 +377,7 @@
 
         <!-- Student Bookings -->
         <section v-else-if="activeSection === 'bookings'">
-          <h5 class="examiner-section-title">Student Bookings</h5>
+          <h5 class="examiner-section-title">Student Bookings History</h5>
           <div class="examiner-panel">
             <div class="row mb-3">
               <div class="col-md-5">
@@ -528,7 +528,6 @@
                 <div class="col-md-6">
                   <label class="form-label">Email Address</label>
                   <input :value="profileForm.email" type="email" class="form-control" disabled>
-                  <small class="text-muted">Email cannot be changed.</small>
                 </div>
 
                 <div class="col-md-6">
@@ -753,7 +752,7 @@ export default {
         { id: "dashboard", label: "Dashboard" },
         { id: "examinations", label: "Assigned Examinations" },
         { id: "slots", label: "My Slots" },
-        { id: "bookings", label: "Student Bookings" },
+        { id: "bookings", label: "Student Bookings History" },
         { id: "evaluation", label: "Evaluation" },
         { id: "history", label: "Evaluation History" },
         { id: "profile", label: "My Profile" },

@@ -1,5 +1,7 @@
 from datetime import datetime, date
 
+from time import perf_counter
+
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 from sqlalchemy import update, case, or_
@@ -117,12 +119,24 @@ def get_slot_data(slot):
         "examination_type": examination.examination_type,
         "course_name": examination.course.course_name,
         "course_code": examination.course.course_code,
+
+        "examiner_name": (
+            slot.examiner.name if slot.examiner else None
+        ),
+
         "date": slot.date.isoformat(),
         "start_time": slot.start_time.strftime("%H:%M"),
         "end_time": slot.end_time.strftime("%H:%M"),
+
+        "duration": examination.duration,
+        "maximum_marks": examination.maximum_marks,
+        "examination_status": examination.examination_status,
+        "slot_booking_end": examination.slot_booking_end.isoformat(),
+
         "maximum_student_capacity": slot.maximum_student_capacity,
         "booked_seats": booked_count,
         "available_seats": max(0, slot.available_seats),
+
         "status": (
             "Full"
             if slot.available_seats <= 0
@@ -139,10 +153,17 @@ def get_booking_data(booking):
     is_published = (
         evaluation is not None
         and evaluation.status == "Published"
+        
     )
 
     return {
         "id": booking.id,
+        "student_name": booking.student.name,
+        "student_email": booking.student.email,
+        "examiner_name": (
+            slot.examiner.name if slot.examiner else None
+        ),
+
         "examination_id": examination.id,
         "examination_name": examination.examination_name,
         "course_name": examination.course.course_name,
@@ -158,6 +179,7 @@ def get_booking_data(booking):
         "evaluation_status": (
     "Absent"
     if booking.status == "Absent"
+
     else evaluation.status if evaluation else "Pending"
 ),      
 
@@ -401,7 +423,7 @@ def dashboard():
 @student_bp.route("/bookings", methods=["POST"])
 @role_required("Student")
 def book_slot():
-
+    start_time = perf_counter()
     student_id = int(get_jwt_identity())
 
     data = request.get_json(silent=True) or {}
@@ -425,15 +447,12 @@ def book_slot():
 
     examination = slot.examination
 
-    # Examination must be open for booking
-    # if examination.examination_status != "Booking Open":
     if examination.examination_status not in ["Slot Creation","Booking Open"]:
         return jsonify({
             "status": "error",
             "message": "This examination is not open for booking"
         }), 409
-
-    # Check Admin-configured booking period
+    
     now = datetime.now()
 
     if not (
@@ -446,14 +465,13 @@ def book_slot():
             "message": "Booking is not currently open for this examination"
         }), 409
 
-    # Do not allow booking past examination dates
+
     if slot.date < date.today():
         return jsonify({
             "status": "error",
             "message": "This examination slot has already passed"
         }), 409
 
-    # Do not allow booking a slot that has already started
     slot_start = datetime.combine(
         slot.date,
         slot.start_time
@@ -466,15 +484,13 @@ def book_slot():
         }), 409
 
 
-    # Check slot status
+
     if slot.status in ["Full","Cancelled","Completed","Deleted"]:
         return jsonify({
             "status": "error",
             "message": "This slot is not available"
         }), 409
 
-    # Prevent one student from booking multiple slots
-    # for the same examination
     existing_booking = Booking.query.join(
         ExaminationSlot
     ).filter(
@@ -490,8 +506,7 @@ def book_slot():
         }), 409
 
     try:
-        # Atomically reserve one seat.
-        # This prevents two requests from taking the last seat.
+
         result = db.session.execute(
             update(ExaminationSlot)
             .where(
@@ -519,7 +534,7 @@ def book_slot():
                 "message": "This slot is full or no longer available"
             }), 409
 
-        # Create booking
+
         booking = Booking(
             student_id=student_id,
             slot_id=slot_id,
@@ -529,7 +544,7 @@ def book_slot():
         db.session.add(booking)
         db.session.flush()
 
-        # Record booking history
+
         history = BookingHistory(
             booking_id=booking.id,
             student_id=student_id,
@@ -542,10 +557,28 @@ def book_slot():
         db.session.add(history)
 
         db.session.commit()
+        print(
+            "Booking DB commit:",
+            round(perf_counter() - start_time, 3),
+            "seconds"
+        )
 
+        task_start = perf_counter()
         try:
             from tasks.reminder_tasks import send_booking_confirmation
             send_booking_confirmation.delay(booking.id)
+
+            print(
+                "Celery task dispatch:",
+                round(perf_counter() - task_start, 3),
+                "seconds"
+            )
+
+            print(
+                "Total booking time:",
+                round(perf_counter() - start_time, 3),
+                "seconds"
+            )
         except Exception as error:
             
             print(f"Could not queue booking confirmation: {error}")

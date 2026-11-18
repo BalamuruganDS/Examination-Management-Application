@@ -18,7 +18,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 def create_app():
     app = Flask(__name__)
 
-    # Database configuration
+
     database_path = os.path.join(BASE_DIR, "examination.db")
 
     app.config["SQLALCHEMY_DATABASE_URI"] = (
@@ -26,7 +26,6 @@ def create_app():
     )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-    # Session configuration (temporary)
     app.config["SECRET_KEY"] = os.environ.get(
         "SECRET_KEY", "emp-development-secret-key"
     )
@@ -35,13 +34,12 @@ def create_app():
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = False
 
-    # JWT configuration
+
     app.config["JWT_SECRET_KEY"] = os.environ.get(
         "JWT_SECRET_KEY", "emp-development-jwt-secret"
     )
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(minutes=30)
 
-    # Initialize extensions
     db.init_app(app)
     jwt.init_app(app)
 
@@ -54,7 +52,7 @@ def create_app():
         supports_credentials=True
     )
 
-    # Register routes
+
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(examiner_bp)

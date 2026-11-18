@@ -1230,6 +1230,8 @@ def get_examinations():
 
 
 
+
+
 # POST - Create an examination
 @admin_bp.route("/examinations", methods=["POST"])
 @role_required("Admin")
@@ -1263,20 +1265,17 @@ def create_examination():
         course_id = int(data["course_id"])
         duration = int(data["duration"])
         maximum_marks = float(data["maximum_marks"])
+
         booking_start = parse_datetime(data["slot_booking_start"])
         booking_end = parse_datetime(data["slot_booking_end"])
+
         examination_date = datetime.strptime(
             data["examination_date"],
             "%Y-%m-%d"
         ).date()
 
-        creation_start = parse_datetime(
-            data["slot_creation_start"]
-        )
-
-        creation_end = parse_datetime(
-            data["slot_creation_end"]
-        )
+        creation_start = parse_datetime(data["slot_creation_start"])
+        creation_end = parse_datetime(data["slot_creation_end"])
 
     except (ValueError, TypeError, AttributeError):
         return jsonify({
@@ -1305,34 +1304,45 @@ def create_examination():
             "message": "Duration and maximum marks must be positive"
         }), 400
 
+    # Validate examination date
+    if examination_date < date.today():
+        return jsonify({
+            "status": "error",
+            "message": "Examination date cannot be in the past"
+        }), 400
+
+    # Validate slot creation time
     if creation_start >= creation_end:
         return jsonify({
             "status": "error",
             "message": "Slot-creation end must be after start"
         }), 400
 
-    # Slot creation must finish before the examination date
-    # if creation_end.date() >= examination_date:
-    #     return jsonify({
-    #         "status": "error",
-    #         "message": "Slot creation must end before the examination date"
-    #     }), 400
-    if examination_date < date.today():
+    # Slot creation must finish before examination day
+    if creation_end.date() > examination_date:
         return jsonify({
             "status": "error",
-            "message": "Examination date cannot be in the past"
+            "message": "Slot creation must finish before examination date"
         }), 400
+
+    # Validate booking time
+    if booking_start <= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking must start after slot creation ends"
+        }), 400
+
     if booking_start >= booking_end:
         return jsonify({
             "status": "error",
             "message": "Booking end must be after booking start"
         }), 400
-    
-    # if booking_start < creation_end:
-    if booking_start <= creation_end:
+
+    # Booking must finish before examination day
+    if booking_end.date() > examination_date:
         return jsonify({
             "status": "error",
-            "message": "Booking must start after slot creation ends"
+            "message": "Booking must end before examination date"
         }), 400
 
     # Validate course
@@ -1391,6 +1401,8 @@ def create_examination():
 
 
 
+
+
 @admin_bp.route("/examinations/<int:examination_id>", methods=["GET"])
 @role_required("Admin")
 def get_examination(examination_id):
@@ -1420,10 +1432,8 @@ def get_examination(examination_id):
     return jsonify(response_data), 200
 
 
-
-
-
 # PUT - Update an examination
+
 @admin_bp.route("/examinations/<int:examination_id>", methods=["PUT"])
 @role_required("Admin")
 def update_examination(examination_id):
@@ -1437,15 +1447,21 @@ def update_examination(examination_id):
         }), 404
 
     data = request.get_json(silent=True) or {}
-
-
-    # 1. Read existing values or new values
-
+    now = datetime.now()
 
     try:
+
         course_id = int(data.get(
             "course_id", examination.course_id
         ))
+
+        examination_name = str(data.get(
+            "examination_name", examination.examination_name
+        )).strip()
+
+        examination_type = str(data.get(
+            "examination_type", examination.examination_type
+        )).strip()
 
         duration = int(data.get(
             "duration", examination.duration
@@ -1455,32 +1471,25 @@ def update_examination(examination_id):
             "maximum_marks", examination.maximum_marks
         ))
 
-        creation_start = parse_datetime(
-            data.get(
-                "slot_creation_start",
-                examination.slot_creation_start.isoformat()
-            )
-        )
+        creation_start = parse_datetime(data.get(
+            "slot_creation_start",
+            examination.slot_creation_start.isoformat()
+        ))
 
-        creation_end = parse_datetime(
-            data.get(
-                "slot_creation_end",
-                examination.slot_creation_end.isoformat()
-            )
-        )
-        booking_start = parse_datetime(
-            data.get(
-                "slot_booking_start",
-                examination.slot_booking_start.isoformat()
-            )
-        )
+        creation_end = parse_datetime(data.get(
+            "slot_creation_end",
+            examination.slot_creation_end.isoformat()
+        ))
 
-        booking_end = parse_datetime(
-            data.get(
-                "slot_booking_end",
-                examination.slot_booking_end.isoformat()
-            )
-        )
+        booking_start = parse_datetime(data.get(
+            "slot_booking_start",
+            examination.slot_booking_start.isoformat()
+        ))
+
+        booking_end = parse_datetime(data.get(
+            "slot_booking_end",
+            examination.slot_booking_end.isoformat()
+        ))
 
         date_value = data.get(
             "examination_date",
@@ -1504,66 +1513,48 @@ def update_examination(examination_id):
             "message": "Invalid examination data or date format"
         }), 400
 
-    if booking_start >= booking_end:
-        return jsonify({
-            "status": "error",
-            "message": "Booking end must be after booking start"
-        }), 400
 
-    # if booking_start < creation_end:
-    #     return jsonify({
-    #         "status": "error",
-    #         "message": "Booking must start after slot creation ends"
-    #     }), 400
-    if booking_start < creation_end:
-        return jsonify({
-            "status": "error",
-            "message": "Booking must start after slot creation ends"
-        }), 400
-    # 2. Check examination date changes FIRST
 
+    old_creation_start = examination.slot_creation_start
+    old_creation_end = examination.slot_creation_end
+    old_booking_start = examination.slot_booking_start
+    old_booking_end = examination.slot_booking_end
 
     old_date = (
         examination.schedule.examination_date
         if examination.schedule else None
     )
 
-    if old_date != examination_date and examination.slots:
+    old_status = examination.examination_status
+
+    if old_status == "Draft":
+        phase = "draft"
+
+    elif now < old_creation_start:
+        phase = "pre_creation"
+
+    elif now < old_booking_start:
+        phase = "slot_creation"
+
+    elif now < old_booking_end:
+        phase = "booking"
+
+    else:
+        phase = "after_booking"
+
+
+
+    status = str(data.get(
+        "examination_status",
+        examination.examination_status
+    )).strip()
+
+    if status not in EXAMINATION_STATUSES:
         return jsonify({
             "status": "error",
-            "message": (
-                "Cannot change examination date while slots exist. "
-                "Handle existing slots first."
-            )
-        }), 409
+            "message": "Invalid examination status"
+        }), 400
 
-
-    # 3. Read examination details
-
-
-    examination_name = str(
-        data.get(
-            "examination_name",
-            examination.examination_name
-        )
-    ).strip()
-
-    examination_type = str(
-        data.get(
-            "examination_type",
-            examination.examination_type
-        )
-    ).strip()
-
-    status = str(
-        data.get(
-            "examination_status",
-            examination.examination_status
-        )
-    ).strip()
-
-
-    # 4. Basic validation
 
 
     if not examination_name:
@@ -1578,29 +1569,12 @@ def update_examination(examination_id):
             "message": "Invalid examination type"
         }), 400
 
-    if status not in EXAMINATION_STATUSES:
-        return jsonify({
-            "status": "error",
-            "message": "Invalid examination status"
-        }), 400
-
     if duration <= 0 or maximum_marks <= 0:
         return jsonify({
             "status": "error",
             "message": "Duration and maximum marks must be positive"
         }), 400
 
-    if creation_start >= creation_end:
-        return jsonify({
-            "status": "error",
-            "message": "Slot-creation end must be after start"
-        }), 400
-
-    # if creation_end.date() >= examination_date:
-    #     return jsonify({
-    #         "status": "error",
-    #         "message": "Slot creation must end before examination date"
-    #     }), 400
     if examination_date < date.today():
         return jsonify({
             "status": "error",
@@ -1616,10 +1590,172 @@ def update_examination(examination_id):
         }), 400
 
 
-    # 5. Validate examiners only if supplied
 
+    if creation_start >= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Slot creation end must be after start"
+        }), 400
+
+    if booking_start <= creation_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking must start after slot creation ends"
+        }), 400
+
+    if booking_start >= booking_end:
+        return jsonify({
+            "status": "error",
+            "message": "Booking end must be after booking start"
+        }), 400
+
+    # Same-day booking end is allowed.
+    # Booking end cannot be on a date after the examination date.
+
+    if booking_end.date() > examination_date:
+        return jsonify({
+            "status": "error",
+            "message": "Booking must end on or before the examination date"
+        }), 400
+
+    if creation_end.date() > examination_date:
+        return jsonify({
+            "status": "error",
+            "message": "Slot creation must end on or before the examination date"
+        }), 400
+
+
+    if old_date != examination_date and examination.slots:
+        return jsonify({
+            "status": "error",
+            "message": (
+                "Cannot change examination date while slots exist. "
+                "Handle existing slots first."
+            )
+        }), 409
+
+
+    core_fields = [
+        "course_id",
+        "examination_name",
+        "examination_type",
+        "duration",
+        "maximum_marks",
+        "examination_date"
+    ]
+
+    core_values_changed = (
+        course_id != examination.course_id
+        or examination_name != examination.examination_name
+        or examination_type != examination.examination_type
+        or duration != examination.duration
+        or maximum_marks != examination.maximum_marks
+        or examination_date != old_date
+    )
+
+    creation_start_changed = creation_start != old_creation_start
+    creation_end_changed = creation_end != old_creation_end
+    booking_start_changed = booking_start != old_booking_start
+    booking_end_changed = booking_end != old_booking_end
+
+    if phase != "draft" and core_values_changed:
+        return jsonify({
+            "status": "error",
+            "message": (
+                "Course and examination details cannot be changed "
+                "after the examination leaves Draft"
+            )
+        }), 403
+
+    # Before slot creation starts
+
+    if phase == "pre_creation":
+
+        if creation_start <= now:
+            return jsonify({
+                "status": "error",
+                "message": "Slot creation start must be in the future"
+            }), 400
+
+        if booking_start <= now:
+            return jsonify({
+                "status": "error",
+                "message": "Booking start must be in the future"
+            }), 400
+
+    # During slot creation
+
+    elif phase == "slot_creation":
+
+        if creation_start_changed:
+            return jsonify({
+                "status": "error",
+                "message": "Slot creation start cannot be changed after it begins"
+            }), 403
+
+        if creation_end_changed and creation_end <= old_creation_end:
+            return jsonify({
+                "status": "error",
+                "message": "Slot creation end can only be extended"
+            }), 400
+
+        if booking_start <= now:
+            return jsonify({
+                "status": "error",
+                "message": "Booking start must be in the future"
+            }), 400
+
+    # During booking
+
+    elif phase == "booking":
+
+        if (
+            creation_start_changed
+            or creation_end_changed
+            or booking_start_changed
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "Only booking end can be extended during booking"
+            }), 403
+
+        if booking_end_changed and booking_end <= old_booking_end:
+            return jsonify({
+                "status": "error",
+                "message": "Booking end can only be extended"
+            }), 400
+
+    # After booking
+
+    elif phase == "after_booking":
+
+        if (
+            creation_start_changed
+            or creation_end_changed
+            or booking_start_changed
+            or booking_end_changed
+            or "rubrics" in data
+            or core_values_changed
+            or "examination_status" in data
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "Examination scheduling and rubric editing are closed"
+            }), 403
+
+
+
+    examiner_ids = None
 
     if "examiner_ids" in data:
+
+    
+
+        if now.date() > examination_date:
+            return jsonify({
+                "status": "error",
+                "message": "Examiner assignments cannot change on or after the examination date"
+            }), 403
 
         examiner_ids = data["examiner_ids"]
 
@@ -1646,6 +1782,7 @@ def update_examination(examination_id):
             }), 400
 
         if examiner_ids:
+
             valid_examiners = (
                 User.query
                 .join(Role)
@@ -1664,10 +1801,14 @@ def update_examination(examination_id):
                 }), 400
 
 
-    # 6. Validate rubrics only if supplied
-
 
     if "rubrics" in data:
+
+        if phase in ("booking", "after_booking"):
+            return jsonify({
+                "status": "error",
+                "message": "Rubrics cannot be changed after booking starts"
+            }), 403
 
         rubrics = data["rubrics"]
 
@@ -1699,7 +1840,7 @@ def update_examination(examination_id):
                     "message": "Invalid rubric marks or weightage"
                 }), 400
 
-            if not name or marks <= 0 or weightage <= 0:
+            if not name or not (marks > 0) or not (weightage > 0):
                 return jsonify({
                     "status": "error",
                     "message": "Rubric values must be positive"
@@ -1720,22 +1861,32 @@ def update_examination(examination_id):
                 "message": "Rubric weightages must total 100%"
             }), 400
 
-    
-    # 7. Validate only when status is changing from Draft to another status
-   
+
+
+    elif maximum_marks != examination.maximum_marks:
+
+        existing_marks = sum(
+            float(rubric.maximum_marks)
+            for rubric in examination.rubrics
+        )
+
+        if examination.rubrics and abs(existing_marks - maximum_marks) > 0.001:
+            return jsonify({
+                "status": "error",
+                "message": "Existing rubric marks must equal the new maximum marks"
+            }), 400
+
 
     status_is_changing = (
         "examination_status" in data
-        and status != examination.examination_status
+        and status != old_status
         and status != "Draft"
     )
 
-    if status_is_changing:
+    if status_is_changing and old_status == "Draft":
 
-        # Get active examiner IDs
         if "examiner_ids" in data:
             active_examiner_ids = examiner_ids
-
         else:
             active_examiner_ids = [
                 assignment.examiner_id
@@ -1749,17 +1900,14 @@ def update_examination(examination_id):
         if not active_examiner_ids:
             return jsonify({
                 "status": "error",
-                "message": "Assign at least one active examiner first"
+                "message": "Assign at least one active examiner before activation"
             }), 400
 
-        # Get existing or newly supplied rubrics
         if "rubrics" in data:
             rubric_list = data["rubrics"]
-
         else:
             rubric_list = [
                 {
-                    "criterion_name": rubric.criterion_name,
                     "maximum_marks": rubric.maximum_marks,
                     "weightage": rubric.weightage
                 }
@@ -1769,7 +1917,7 @@ def update_examination(examination_id):
         if not rubric_list:
             return jsonify({
                 "status": "error",
-                "message": "Add a valid rubric before activating this examination"
+                "message": "Add at least one rubric before activation"
             }), 400
 
         current_marks = sum(
@@ -1791,8 +1939,6 @@ def update_examination(examination_id):
                 "message": "A valid rubric is required before activation"
             }), 400
 
-    
-    # 8. Save examination changes
 
 
     try:
@@ -1808,19 +1954,19 @@ def update_examination(examination_id):
 
         examination.slot_booking_start = booking_start
         examination.slot_booking_end = booking_end
+
         examination.examination_status = status
 
-        # Update examination schedule
+
         if examination.schedule:
             examination.schedule.examination_date = examination_date
-
         else:
             examination.schedule = ExaminationSchedule(
                 examination_date=examination_date
             )
-        # 9. Update examiners only if supplied
 
-        if "examiner_ids" in data:
+
+        if examiner_ids is not None:
 
             current_ids = {
                 assignment.examiner_id
@@ -1838,7 +1984,7 @@ def update_examination(examination_id):
                             examiner_id=examiner_id
                         )
                     )
-        # 10. Update rubrics only if supplied
+
 
         if "rubrics" in data:
 
@@ -1862,7 +2008,8 @@ def update_examination(examination_id):
 
         return jsonify({
             "status": "success",
-            "message": "Examination updated successfully"
+            "message": "Examination updated successfully",
+            "phase": phase
         }), 200
 
     except Exception:
@@ -1899,9 +2046,7 @@ def delete_examination(examination_id):
     }), 200
 
 
-
-
-# PUT - Assign or remove examiners from an examination
+# PUT - Assign or remove examiners 
 @admin_bp.route(
     "/examinations/<int:examination_id>/examiners",
     methods=["PUT"]
@@ -2024,7 +2169,6 @@ def assign_examiners(examination_id):
         raise
 
 
-
 # PUT - Reassign a slot to another examiner
 @admin_bp.route(
     "/slots/<int:slot_id>/reassign-examiner",
@@ -2113,8 +2257,6 @@ def reassign_slot_examiner(slot_id):
     try:
         old_examiner_id = slot.examiner_id
 
-        # Only change slot ownership.
-        # Bookings and evaluation records remain unchanged.
         slot.examiner_id = new_examiner_id
 
         db.session.commit()
@@ -2140,7 +2282,6 @@ def is_slot_in_history(slot):
     # If the examination date has passed, the slot belongs in history
     if examination.schedule:
         return examination.schedule.examination_date < date.today()
-
     return False
 
 @admin_bp.route("/bookings", methods=["GET"])

@@ -449,3 +449,69 @@
     border-color: #72383D;
     box-shadow: 0 0 0 0.15rem rgba(114, 56, 61, 0.15);
 }
+
+
+/* ===== AVAILABLE SLOT DETAILS ===== */
+
+.student-modal .booking-details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.student-modal .booking-details-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #F1E8DF;
+}
+
+.student-modal .booking-details-grid span {
+    color: #777;
+    font-size: 13px;
+}
+
+.student-modal .booking-details-grid strong {
+    color: #322D29;
+    font-size: 15px;
+}
+
+.student-modal .btn-outline-primary {
+    color: var(--primary);
+    border-color: var(--primary);
+}
+
+.student-modal .btn-outline-primary:hover {
+    background: var(--primary);
+    color: var(--white);
+}
+
+@media (max-width: 576px) {
+    .student-modal .booking-details-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Student View Button */
+
+.btn-student-view {
+    background: #F1E8DF;
+    color: #72383D;
+    border: 1px solid #72383D;
+    border-radius: 6px;
+    font-weight: 500;
+    transition: 0.2s ease;
+}
+
+.btn-student-view:hover {
+    background: #72383D;
+    color: #FFFFFF;
+    border-color: #72383D;
+}
+
+.btn-student-view:focus {
+    box-shadow: 0 0 0 0.15rem rgba(114, 56, 61, 0.15);
+}
