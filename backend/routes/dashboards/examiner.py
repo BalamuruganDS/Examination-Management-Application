@@ -1,5 +1,6 @@
 from datetime import datetime, date, time
-from sqlalchemy import or_
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import joinedload, selectinload
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 
@@ -369,13 +370,13 @@ def dashboard():
 
     finalize_expired_bookings()
 
-    assigned_ids = db.session.query(
-        ExaminationExaminer.examination_id
-    ).filter_by(
-        examiner_id=user_id
-    ).subquery()
+    assigned_ids = select(ExaminationExaminer.examination_id).where(
+        ExaminationExaminer.examiner_id == user_id
+    )
 
-    slots = ExaminationSlot.query.filter_by(
+    slots = ExaminationSlot.query.options(
+        joinedload(ExaminationSlot.examination).joinedload(Examination.course)
+    ).filter_by(
         examiner_id=user_id
     ).order_by(
         ExaminationSlot.date.asc(),
@@ -388,7 +389,7 @@ def dashboard():
     pending_evaluations = 0
 
     if slot_ids:
-        bookings = Booking.query.filter(
+        bookings = Booking.query.options(joinedload(Booking.evaluation)).filter(
             Booking.slot_id.in_(slot_ids),
             Booking.status.in_(["Booked", "Attended", "Absent"])
         ).all()
@@ -420,6 +421,8 @@ def dashboard():
             and slot_end > now
         ):
             upcoming_slots.append(slot_to_dict(slot))
+            if len(upcoming_slots) == 5:
+                break
 
     return jsonify({
         "status": "success",
@@ -430,7 +433,7 @@ def dashboard():
             "pending_evaluations": pending_evaluations,
             "completed_examinations": completed_count
         },
-        "upcoming_slots": upcoming_slots[:5]
+        "upcoming_slots": upcoming_slots
     }), 200
 
 
@@ -442,9 +445,26 @@ def get_assigned_examinations():
     user_id = examiner_id()
     now = datetime.now()
 
-    assignments = ExaminationExaminer.query.filter_by(
+    assignments = ExaminationExaminer.query.options(
+        joinedload(ExaminationExaminer.examination).joinedload(Examination.course),
+        joinedload(ExaminationExaminer.examination).joinedload(Examination.schedule),
+        joinedload(ExaminationExaminer.examination).selectinload(Examination.rubrics)
+    ).filter_by(
         examiner_id=user_id
     ).all()
+
+    counts = {
+        exam_id: (slots, bookings)
+        for exam_id, slots, bookings in db.session.query(
+            ExaminationSlot.examination_id,
+            func.count(func.distinct(ExaminationSlot.id)),
+            func.count(Booking.id)
+        ).outerjoin(Booking, and_(
+            Booking.slot_id == ExaminationSlot.id,
+            Booking.status.in_(["Booked", "Attended", "Absent"])
+        )).filter(ExaminationSlot.examiner_id == user_id)
+        .group_by(ExaminationSlot.examination_id).all()
+    }
 
     active_examinations = []
     examination_history = []
@@ -461,14 +481,7 @@ def get_assigned_examinations():
 
         schedule = examination.schedule
 
-        slots = ExaminationSlot.query.filter_by(
-            examination_id=examination.id,
-            examiner_id=user_id
-        ).all()
-
-        booked_count = sum(
-            slot_booking_count(slot.id) for slot in slots
-        )
+        slot_count, booked_count = counts.get(examination.id, (0, 0))
 
         exam_data = {
             "id": examination.id,
@@ -487,7 +500,7 @@ def get_assigned_examinations():
             "slot_booking_start": examination.slot_booking_start.isoformat(),
             "slot_booking_end": examination.slot_booking_end.isoformat(),
             "examination_status": examination.examination_status,
-            "slot_count": len(slots),
+            "slot_count": slot_count,
             "booked_students": booked_count,
             "rubrics": [
                 {

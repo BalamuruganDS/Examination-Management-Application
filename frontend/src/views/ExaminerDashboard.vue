@@ -31,6 +31,8 @@
         </div>
       </header>
 
+      <Announcements v-if="activeSection === 'announcements'" :token="token" />
+
       <div v-if="message.text" class="alert" :class="message.type" role="alert">
         {{ message.text }}
         <button type="button" class="btn-close float-end" @click="message.text = ''"></button>
@@ -730,10 +732,15 @@
 </template>
 
 <script>
+import Announcements from "../components/Announcements.vue";
+import { readWithRetry } from "../api/readWithRetry.js";
+
 const API_BASE = "http://localhost:5000/api/examiner";
 
 export default {
   name: "ExaminerDashboard",
+
+  components: { Announcements },
 
   props: {
     user: { type: Object, required: true },
@@ -746,10 +753,12 @@ export default {
     return {
       activeSection: "dashboard",
       loading: true,
+      sectionRequestId: 0,
       saving: false,
       message: { text: "", type: "alert-info" },
       menuItems: [
         { id: "dashboard", label: "Dashboard" },
+        { id: "announcements", label: "Announcements" },
         { id: "examinations", label: "Assigned Examinations" },
         { id: "slots", label: "My Slots" },
         { id: "bookings", label: "Student Bookings History" },
@@ -843,16 +852,17 @@ export default {
   },
 
   async mounted() {
-    await this.loadAll();
+    await this.loadSection(this.activeSection);
   },
 
   methods: {
     async apiRequest(path, options = {}) {
-      const response = await fetch(`${API_BASE}${path}`, {
+      const request = options.method ? fetch : readWithRetry;
+      const response = await request(`${API_BASE}${path}`, {
         ...options,
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${this.token}`,
+          ...(options.body && { "Content-Type": "application/json" }),
           ...(options.headers || {})
         }
       });
@@ -866,48 +876,21 @@ export default {
       return data;
     },
 
-    async loadAll() {
-      this.loading = true;
-
-      try {
-        const [
-          dashboard,
-          examinations,
-          slots,
-          bookings,
-          pending,
-          history,
-          profile
-        ] = await Promise.all([
-          this.apiRequest("/dashboard"),
-          this.apiRequest("/examinations"),
-          this.apiRequest("/slots"),
-          this.apiRequest("/bookings"),
-          this.apiRequest("/evaluations/pending"),
-          this.apiRequest("/evaluations/history"),
-          this.apiRequest("/profile")
-        ]);
-        // Assignement
-        this.summary = dashboard.summary;
-        this.upcomingSlots = dashboard.upcoming_slots;
-        this.examinations = examinations.examinations || [];
-        this.examinationHistory = examinations.examination_history || [];
-        this.slots = slots.slots;
-        this.slotHistory = slots.slot_history || [];
-        this.bookings = bookings.bookings;
-        this.pendingEvaluations = pending.pending_evaluations;
-        this.evaluationHistory = history.history;
-        this.profileForm = { ...profile.profile };
-      } catch (error) {
-        this.showMessage(error.message, "alert-danger");
-      } finally {
-        this.loading = false;
-      }
+    async loadExaminations() {
+      const data = await this.apiRequest("/examinations");
+      this.examinations = data.examinations || [];
+      this.examinationHistory = data.examination_history || [];
     },
 
     async openSection(section) {
       this.activeSection = section;
       this.message.text = "";
+      await this.loadSection(section);
+    },
+
+    async loadSection(section) {
+      const requestId = ++this.sectionRequestId;
+      this.loading = section !== "announcements";
 
       try {
         if (section === "dashboard") {
@@ -915,31 +898,31 @@ export default {
           this.summary = data.summary;
           this.upcomingSlots = data.upcoming_slots;
         } else if (section === "examinations") {
-          const data = await this.apiRequest("/examinations");
-          this.examinations = data.examinations || [];
-          this.examinationHistory = data.examination_history || [];
+          await this.loadExaminations();
         } else if (section === "slots") {
-          const data = await this.apiRequest("/slots");
-
+          const [data] = await Promise.all([this.apiRequest("/slots"), this.loadExaminations()]);
           this.slots = data.slots;
           this.slotHistory = data.slot_history || [];
         } else if (section === "bookings") {
           const data = await this.apiRequest("/bookings");
           this.bookings = data.bookings;
         } else if (section === "evaluation") {
-          const data = await this.apiRequest("/evaluations/pending");
+          const [data] = await Promise.all([this.apiRequest("/evaluations/pending"), this.loadExaminations()]);
           this.pendingEvaluations = data.pending_evaluations;
         } else if (section === "history") {
           const data = await this.apiRequest("/evaluations/history");
           this.evaluationHistory = data.history;
-
-        }
-        else if (section === "profile") {
+        } else if (section === "profile") {
           const data = await this.apiRequest("/profile");
           this.profileForm = { ...data.profile };
         }
       } catch (error) {
-        this.showMessage(error.message, "alert-danger");
+        if (requestId === this.sectionRequestId) {
+          const message = error instanceof TypeError ? "Could not connect. Select this section to retry." : error.message;
+          this.showMessage(message, "alert-danger");
+        }
+      } finally {
+        if (requestId === this.sectionRequestId) this.loading = false;
       }
     },
 
@@ -1033,7 +1016,7 @@ export default {
         }
 
         this.showSlotModal = false;
-        await this.loadAll();
+        await this.loadSection(this.activeSection);
       } catch (error) {
         this.slotModalError = error.message;
       } finally {
@@ -1061,7 +1044,7 @@ export default {
       try {
         await this.apiRequest(`/slots/${slot.id}`, { method: "DELETE" });
         this.showMessage("Slot deleted successfully.", "alert-success");
-        await this.loadAll();
+        await this.loadSection(this.activeSection);
       } catch (error) {
         this.showMessage(error.message, "alert-danger");
       }
@@ -1112,7 +1095,7 @@ export default {
 
         this.showEvaluationModal = false;
         this.showMessage("Evaluation submitted successfully.", "alert-success");
-        await this.loadAll();
+        await this.loadSection(this.activeSection);
       } catch (error) {
         this.showMessage(error.message, "alert-danger");
       } finally {
@@ -1131,7 +1114,7 @@ export default {
           method: "POST"
         });
         this.showMessage("Examination marked as completed.", "alert-success");
-        await this.loadAll();
+        await this.loadSection(this.activeSection);
       } catch (error) {
         this.showMessage(error.message, "alert-danger");
       }
@@ -1250,7 +1233,7 @@ export default {
           "alert-success"
         );
 
-        await this.loadAll();
+        await this.loadSection(this.activeSection);
 
       } catch (error) {
         this.showMessage(error.message, "alert-danger");

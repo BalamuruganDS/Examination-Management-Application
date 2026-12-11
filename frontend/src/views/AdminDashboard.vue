@@ -14,6 +14,9 @@
 
                 <button v-for="item in menuItems" :key="item.id" class="menu-item"
                     :class="{ active: activeSection === item.id }" @click="
+                        if (activeSection === 'examinations' && item.id === 'examinations') {
+                            loadExaminationTab();
+                        }
                         activeSection = item.id;
                     if (item.id === 'reports') {
                         fetchMonthlyReport();
@@ -47,6 +50,8 @@
                 </div>
             </header>
 
+
+            <Announcements v-if="activeSection === 'announcements'" :token="token" is-admin />
 
             <!-- Dashboard Overview -->
             <section v-if="activeSection === 'dashboard'">
@@ -142,7 +147,7 @@
 
                     <div v-else class="content-card">
                         <div class="table-responsive">
-                            <table class="table table-hover examination-table">
+                            <table class="table table-hover">
                                 <thead>
                                     <tr>
                                         <th>Examination</th>
@@ -183,7 +188,7 @@
 
                     <div class="content-card">
                         <div class="table-responsive">
-                            <table class="table table-hover examination-table">
+                            <table class="table table-hover">
                                 <thead>
                                     <tr>
                                         <th>Examination</th>
@@ -224,7 +229,7 @@
 
                     <div class="content-card">
                         <div class="table-responsive">
-                            <table class="table table-hover examination-table">
+                            <table class="table table-hover">
                                 <thead>
                                     <tr>
                                         <th>Examination</th>
@@ -547,7 +552,7 @@
                                 </tr>
 
                                 <tr v-if="filteredExaminers.length === 0">
-                                    <td colspan="YOUR_COLUMN_COUNT" class="text-center">
+                                    <td colspan="6" class="text-center">
                                         No matching examiners found.
                                     </td>
                                 </tr>
@@ -737,12 +742,12 @@
                 <!-- Tabs -->
                 <div class="d-flex gap-2 mb-4">
                     <button class="btn" :class="examinationTab === 'create' ? 'btn-primary' : 'btn-outline-secondary'"
-                        @click="examinationTab = 'create'">
+                        @click="examinationTab = 'create'; loadExaminationTab()">
                         Create Examination
                     </button>
 
                     <button class="btn" :class="examinationTab === 'list' ? 'btn-primary' : 'btn-outline-secondary'"
-                        @click="examinationTab = 'list'; fetchExaminations()">
+                        @click="examinationTab = 'list'; loadExaminationTab()">
                         Examination List
                     </button>
                 </div>
@@ -751,6 +756,14 @@
                 <div v-if="examinationTab === 'create'">
 
                     <h4 class="mb-3">Create Examination</h4>
+
+                    <p v-if="loadingCourses || loadingExaminers" role="status">Loading courses and examiners…</p>
+                    <div v-else-if="courseError || examinerError" class="alert alert-danger" role="alert">
+                        Could not load the courses or examiners.
+                        <button type="button" class="btn btn-sm btn-outline-danger ms-2" @click="loadExaminationTab">
+                            Retry
+                        </button>
+                    </div>
 
                     <form @submit.prevent="createExamination">
 
@@ -860,13 +873,20 @@
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h4>Examination Management</h4>
 
-                        <button class="btn btn-primary" @click="examinationTab = 'create'">
+                        <button class="btn btn-primary" @click="examinationTab = 'create'; loadExaminationTab()">
                             Add Examination
                         </button>
                     </div>
 
                     <div v-if="loadingExaminations" class="text-center p-4">
                         Loading examinations...
+                    </div>
+
+                    <div v-else-if="examinationError" class="alert alert-danger" role="alert">
+                        {{ examinationError }}
+                        <button type="button" class="btn btn-sm btn-outline-danger ms-2" @click="fetchExaminations">
+                            Retry
+                        </button>
                     </div>
 
                     <div v-else>
@@ -2036,12 +2056,16 @@
                         <div>
                             <h5 class="section-title mb-1">Manage Students</h5>
                             <p class="text-muted mb-0">
-                                View registered student profiles.
+                                View profiles and manage student access.
                             </p>
                         </div>
 
                         <input v-model="studentSearch" type="text" class="form-control student-search-input"
                             placeholder="Search name, student ID, roll number or email...">
+                    </div>
+
+                    <div v-if="studentStatusError" class="alert alert-danger" role="alert">
+                        {{ studentStatusError }}
                     </div>
 
                     <div v-if="loadingStudents" class="text-center py-4">
@@ -2058,7 +2082,7 @@
 
                     <div v-else class="table-responsive">
 
-                        <table class="table table-hover align-middle admin-students-table">
+                        <table class="table table-hover align-middle">
 
                             <thead>
                                 <tr>
@@ -2067,7 +2091,8 @@
                                     <th>Roll Number</th>
                                     <th>Email</th>
                                     <th>Department</th>
-                                    <th>Action</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
 
@@ -2079,12 +2104,23 @@
                                     <td>{{ student.roll_number }}</td>
                                     <td>{{ student.email }}</td>
                                     <td>{{ student.department }}</td>
-
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-luxe-edit"
-                                            @click="viewStudent(student.id)">
-                                            View
-                                        </button>
+                                        <span class="badge" :class="student.is_active ? 'bg-success' : 'bg-secondary'">
+                                            {{ student.is_active ? "Active" : "Blocked" }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex gap-2">
+                                            <button type="button" class="btn btn-sm btn-luxe-edit"
+                                                @click="viewStudent(student.id)">
+                                                View
+                                            </button>
+                                            <button type="button" class="btn btn-sm text-nowrap"
+                                                :class="student.is_active ? 'btn-outline-danger' : 'btn-outline-primary'"
+                                                :disabled="updatingStudentId !== null" @click="updateStudentStatus(student)">
+                                                {{ updatingStudentId === student.id ? "Updating…" : student.is_active ? "Block" : "Reactivate" }}
+                                            </button>
+                                        </div>
                                     </td>
 
                                 </tr>
@@ -2280,9 +2316,13 @@
 </template>
 
 <script>
+import Announcements from "../components/Announcements.vue";
+import { readWithRetry } from "../api/readWithRetry.js";
 
 export default {
     name: "AdminDashboard",
+
+    components: { Announcements },
 
     props: {
         user: {
@@ -2361,6 +2401,7 @@ export default {
             // Sidebar menu
             menuItems: [
                 { id: "dashboard", label: "Dashboard" },
+                { id: "announcements", label: "Announcements" },
                 { id: "courses", label: "Courses" },
                 { id: "examiners", label: "Examiners" },
                 { id: "students", label: "Students" },
@@ -2375,6 +2416,8 @@ export default {
             studentSearch: "",
             loadingStudents: false,
             studentError: "",
+            studentStatusError: "",
+            updatingStudentId: null,
 
             showStudentProfileModal: false,
             selectedStudent: null,
@@ -2606,9 +2649,7 @@ export default {
                 this.fetchStudents();
             }
             if (newSection === "examinations") {
-                this.fetchExaminations();
-                this.fetchCourses();
-                this.fetchExaminers();
+                this.loadExaminationTab();
             }
             if (newSection === "slots") {
                 this.slotTab = "slots";
@@ -2658,12 +2699,19 @@ export default {
             ]);
         },
 
+        loadExaminationTab() {
+            this.fetchCourses();
+            this.fetchExaminers();
+            if (this.examinationTab === "list") this.fetchExaminations();
+        },
+
         async fetchCourses() {
+            if (this.loadingCourses) return;
             this.loadingCourses = true;
             this.courseError = "";
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/admin/courses",
                     {
                         method: "GET",
@@ -2871,6 +2919,33 @@ export default {
             }
         },
 
+        async updateStudentStatus(student) {
+            if (this.updatingStudentId !== null) return;
+            this.updatingStudentId = student.id;
+            this.studentStatusError = "";
+
+            try {
+                const response = await fetch(
+                    `http://localhost:5000/api/admin/students/${student.id}/status`,
+                    {
+                        method: "PUT",
+                        headers: { ...this.authHeaders(), "Content-Type": "application/json" },
+                        body: JSON.stringify({ is_active: !student.is_active })
+                    }
+                );
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || data.msg || "Failed to update student status.");
+
+                this.students = this.students.map(entry =>
+                    entry.id === student.id ? { ...entry, is_active: data.is_active } : entry
+                );
+            } catch (error) {
+                this.studentStatusError = error.message;
+            } finally {
+                this.updatingStudentId = null;
+            }
+        },
+
         async viewStudent(studentId) {
             this.showStudentProfileModal = true;
             this.loadingStudentProfile = true;
@@ -2907,11 +2982,12 @@ export default {
         },
 
         async fetchExaminers() {
+            if (this.loadingExaminers) return;
             this.loadingExaminers = true;
             this.examinerError = "";
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/admin/examiners",
                     {
                         method: "GET",
@@ -3079,11 +3155,12 @@ export default {
         },
 
         async fetchExaminations() {
+            if (this.loadingExaminations) return;
             this.loadingExaminations = true;
             this.examinationError = "";
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/admin/examinations",
                     {
                         headers: this.authHeaders()
@@ -3099,7 +3176,7 @@ export default {
                 this.examinations = data.examinations;
 
             } catch (error) {
-                this.examinationError = error.message;
+                this.examinationError = error instanceof TypeError ? "Could not connect to load examinations." : error.message;
             } finally {
                 this.loadingExaminations = false;
             }
@@ -3805,7 +3882,7 @@ export default {
             this.dashboardStatsError = "";
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/admin/dashboard/stats",
                     {
                         method: "GET",
@@ -3838,7 +3915,7 @@ export default {
             this.dashboardOverviewError = "";
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/admin/dashboard/overview",
                     {
                         method: "GET",

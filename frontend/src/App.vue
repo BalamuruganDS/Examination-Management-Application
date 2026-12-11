@@ -1,9 +1,13 @@
 <template>
+  <div v-if="logoutError" class="alert alert-danger mb-0" role="alert">
+    {{ logoutError }}
+  </div>
+
   <div v-if="checkingSession" class="text-center mt-5">
     Checking login...
   </div>
 
-  <Login v-else-if="currentPage === 'login'" @show-register="currentPage = 'register'" @login-success="handleLogin" />
+  <Login v-else-if="currentPage === 'login'" @show-register="currentPage = 'register'" @login-success="handleLogin($event, true)" />
 
   <Register v-else-if="currentPage === 'register'" @show-login="currentPage = 'login'" />
 
@@ -24,6 +28,15 @@
   :token="accessToken"
   @logout="logout"
 />
+
+  <div class="toast-container position-fixed top-0 end-0 p-3" role="status">
+    <div v-if="showAdminWelcome" class="toast show admin-welcome-toast">
+      <div class="toast-body d-flex align-items-center justify-content-between gap-3">
+        <strong>Welcome back, admin!</strong>
+        <button type="button" class="btn-close" aria-label="Dismiss welcome message" @click="showAdminWelcome = false"></button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script>
@@ -48,7 +61,10 @@ export default {
       currentPage: "login",
       currentUser: null,
       accessToken: null,
-      checkingSession: true
+      checkingSession: true,
+      showAdminWelcome: false,
+      loggingOut: false,
+      logoutError: ""
     };
   },
 
@@ -92,7 +108,7 @@ export default {
       }
     },
 
-    handleLogin(loginData) {
+    handleLogin(loginData, isNewLogin = false) {
       this.currentUser = loginData.user;
       this.accessToken = loginData.access_token;
 
@@ -103,34 +119,50 @@ export default {
 
       if (this.currentUser.role === "Admin") {
         this.currentPage = "admin";
+        this.showAdminWelcome = isNewLogin;
       } else if (this.currentUser.role === "Examiner") {
         this.currentPage = "examiner";
       } else if (this.currentUser.role === "Student") {
         this.currentPage = "student";
       } else {
-        this.logout();
+        this.clearSession();
       }
     },
 
+    clearSession() {
+      sessionStorage.removeItem("access_token");
+      this.currentUser = null;
+      this.accessToken = null;
+      this.showAdminWelcome = false;
+      this.currentPage = "login";
+    },
+
     async logout() {
+      if (this.loggingOut) return;
+
+      this.loggingOut = true;
+      this.logoutError = "";
       try {
         if (this.accessToken) {
-          await fetch("http://localhost:5000/api/logout", {
+          const response = await fetch("http://localhost:5000/api/logout", {
             method: "POST",
             headers: {
               Authorization: `Bearer ${this.accessToken}`
             }
           });
+          // A 401 means the token has expired or is otherwise no longer accepted.
+          if (!response.ok && response.status !== 401) {
+            throw new Error(`Logout failed with status ${response.status}`);
+          }
         }
+        this.clearSession();
       } catch (error) {
         console.error("Logout request failed:", error);
+        this.logoutError = "Could not log out. Please try again.";
+        window.scrollTo(0, 0);
+      } finally {
+        this.loggingOut = false;
       }
-
-      sessionStorage.removeItem("access_token");
-
-      this.currentUser = null;
-      this.accessToken = null;
-      this.currentPage = "login";
     }
   }
 };

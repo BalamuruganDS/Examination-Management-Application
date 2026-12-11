@@ -43,6 +43,8 @@
                 </div>
             </header>
 
+            <Announcements v-if="activeSection === 'announcements'" :token="token" />
+
             <!-- SUCCESS MESSAGE -->
             <div v-if="successMessage" class="alert alert-success">
                 {{ successMessage }}
@@ -51,6 +53,8 @@
             <!-- ERROR MESSAGE -->
             <div v-if="message" class="alert" :class="messageType === 'success' ? 'alert-success' : 'alert-danger'">
                 {{ message }}
+                <button v-if="!dashboard.profile.id" type="button" class="btn btn-sm btn-outline-danger ms-2"
+                    @click="loadDashboard">Retry</button>
             </div>
 
             <!-- LOADING -->
@@ -390,10 +394,6 @@
 
                             {{ exportMessage }}
 
-                            <button v-if="exportDownloadUrl" class="btn btn-sm btn-success ms-2"
-                                @click="downloadHistoryExport">
-                                Download CSV
-                            </button>
                         </div>
 
 
@@ -777,12 +777,15 @@
 
 <script>
 import ExaminationTable from "../components/ExaminationTable.vue";
+import Announcements from "../components/Announcements.vue";
+import { readWithRetry } from "../api/readWithRetry.js";
 
 export default {
     name: "StudentDashboard",
 
     components: {
-        ExaminationTable
+        ExaminationTable,
+        Announcements
     },
 
     props: {
@@ -840,6 +843,7 @@ export default {
 
             menuItems: [
                 { id: "home", label: "Home" },
+                { id: "announcements", label: "Announcements" },
                 { id: "exams", label: "Examinations" },
                 { id: "exam-place", label: "Exam Place" },
                 { id: "history", label: "History & Results" },
@@ -854,12 +858,8 @@ export default {
 
             // CSV export things
             exportLoading: false,
-            exportTaskId: null,
-            exportStatus: "",
             exportMessage: "",
-            exportDownloadUrl: null,
             exportError: false,
-            exportPollTimer: null,
 
 
         };
@@ -967,19 +967,15 @@ export default {
     mounted() {
         this.loadDashboard();
     },
-    beforeUnmount() {
-        if (this.exportPollTimer) {
-            clearTimeout(this.exportPollTimer);
-        }
-    },
 
     methods: {
 
         async loadDashboard() {
             this.message = "";
+            if (!this.dashboard.profile.id) this.loading = true;
 
             try {
-                const response = await fetch(
+                const response = await readWithRetry(
                     "http://localhost:5000/api/student/dashboard",
                     {
                         headers: {
@@ -1001,7 +997,7 @@ export default {
                 this.profileForm.department = data.profile.department || "";
 
             } catch (error) {
-                this.message = error.message;
+                this.message = error instanceof TypeError ? "Could not connect to load the dashboard." : error.message;
 
             } finally {
                 this.loading = false;
@@ -1233,117 +1229,32 @@ export default {
             if (this.exportLoading) return;
 
             this.exportLoading = true;
-            this.exportMessage = "Your export is being prepared...";
-            this.exportDownloadUrl = null;
+            this.exportMessage = "Preparing your CSV…";
             this.exportError = false;
 
             try {
-                const response = await fetch(
-                    "http://localhost:5000/api/student/export-history",
-                    {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Bearer ${this.token}`
-                        }
-                    }
-                );
-
-                const data = await response.json();
-
+                const response = await readWithRetry("http://localhost:5000/api/student/export-history", {
+                    headers: { Authorization: `Bearer ${this.token}` }
+                });
                 if (!response.ok) {
-                    throw new Error(data.message || "Export request failed.");
+                    const data = await response.json().catch(() => ({}));
+                    throw new Error(data.message || data.msg || "Unable to download the CSV.");
                 }
 
-                this.exportTaskId = data.task_id;
-                this.exportStatus = "PENDING";
-
-                this.checkHistoryExport();
-
-            } catch (error) {
-                this.exportMessage = error.message;
-                this.exportError = true;
-                this.exportLoading = false;
-            }
-        },
-
-        async checkHistoryExport() {
-            if (!this.exportTaskId) return;
-
-            try {
-                const response = await fetch(
-                    `http://localhost:5000/api/student/export-history/${this.exportTaskId}`,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${this.token}`
-                        }
-                    }
-                );
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.message || "Unable to check export.");
-                }
-
-                this.exportStatus = data.task_status;
-
-                if (data.task_status === "SUCCESS" && data.status === "success") {
-                    this.exportDownloadUrl = data.download_url;
-                    this.exportMessage = "Your examination history is ready!";
-                    this.exportLoading = false;
-                    return;
-                }
-
-                if (data.task_status === "FAILURE" || data.status === "failed") {
-                    throw new Error(data.message || "Export generation failed.");
-                }
-
-                this.exportMessage = "Generating your CSV file...";
-
-                this.exportPollTimer = setTimeout(
-                    () => this.checkHistoryExport(),
-                    3000
-                );
-
-            } catch (error) {
-                this.exportMessage = error.message;
-                this.exportError = true;
-                this.exportLoading = false;
-            }
-        },
-
-        async downloadHistoryExport() {
-            try {
-                const response = await fetch(
-                    `http://localhost:5000${this.exportDownloadUrl}`,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${this.token}`
-                        }
-                    }
-                );
-
-                if (!response.ok) {
-                    throw new Error("Unable to download CSV file.");
-                }
-
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-
+                const url = URL.createObjectURL(await response.blob());
                 const link = document.createElement("a");
                 link.href = url;
                 link.download = "examination_history.csv";
-
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
-
-                window.URL.revokeObjectURL(url);
-
-                this.exportMessage = "CSV downloaded successfully!";
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                this.exportMessage = "CSV download started.";
             } catch (error) {
                 this.exportMessage = error.message;
                 this.exportError = true;
+            } finally {
+                this.exportLoading = false;
             }
         },
 

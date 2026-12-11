@@ -1,4 +1,5 @@
 from datetime import datetime, date
+from io import BytesIO, StringIO
 
 from time import perf_counter
 
@@ -27,6 +28,7 @@ from models import (
 )
 from routes.decorators import role_required
 from services.cache_service import clear_cache_pattern
+from services.history_export import write_student_history_csv
 
 
 student_bp = Blueprint(
@@ -71,25 +73,7 @@ def finalize_expired_bookings(student_id=None):
     if expired_bookings:
         db.session.commit()
 
-def get_cancellation_source(booking):
-    if booking.status != "Cancelled":
-        return None
-
-    history = (
-        BookingHistory.query
-        .filter_by(booking_id=booking.id)
-        .filter(
-            BookingHistory.action.in_([
-                "Cancelled by Admin",
-                "Cancelled by Student",
-                "Slot Cancelled",
-                "Booking Cancelled"
-            ])
-        )
-        .order_by(BookingHistory.changed_at.desc())
-        .first()
-    )
-
+def get_cancellation_source(booking, history):
     if not history:
         return None
 
@@ -145,7 +129,7 @@ def get_slot_data(slot):
     }
 
 
-def get_booking_data(booking):
+def get_booking_data(booking, cancellation=None):
     slot = booking.slot
     examination = slot.examination
     evaluation = booking.evaluation
@@ -174,7 +158,9 @@ def get_booking_data(booking):
         "booking_date": booking.booking_date.isoformat(),
         "slot_booking_end": slot.examination.slot_booking_end.isoformat(),
         "booking_status": booking.status,
-        "cancellation_source": get_cancellation_source(booking),
+        "cancellation_source": (
+            get_cancellation_source(booking, cancellation) if booking.status == "Cancelled" else None
+        ),
 
         "evaluation_status": (
     "Absent"
@@ -221,6 +207,7 @@ def dashboard():
             .joinedload(ExaminationSlot.examination)
             .joinedload(Examination.schedule),
 
+            joinedload(Booking.slot).joinedload(ExaminationSlot.examiner),
             joinedload(Booking.evaluation)
         )
         .filter_by(student_id=student_id)
@@ -228,10 +215,21 @@ def dashboard():
         .all()
     )
 
-    booking_data = [
-        get_booking_data(booking)
+    history = (
+        BookingHistory.query
+        .filter_by(student_id=student_id)
+        .order_by(BookingHistory.changed_at.desc())
+        .all()
+    )
+    latest_cancellations = {}
+    for entry in history:
+        if entry.action in ("Cancelled by Admin", "Cancelled by Student", "Slot Cancelled", "Booking Cancelled"):
+            latest_cancellations.setdefault(entry.booking_id, entry)
+
+    booking_data = {
+        booking.id: get_booking_data(booking, latest_cancellations.get(booking.id))
         for booking in bookings
-    ]
+    }
 
     # Find examinations already booked by this student.
     booked_exam_ids = {
@@ -246,7 +244,9 @@ def dashboard():
         .join(Examination)
         .options(
             joinedload(ExaminationSlot.examination)
-            .joinedload(Examination.course)
+            .joinedload(Examination.course),
+            joinedload(ExaminationSlot.examination).joinedload(Examination.schedule),
+            joinedload(ExaminationSlot.examiner)
         )
         .filter(
             Examination.examination_status.in_([
@@ -335,16 +335,8 @@ def dashboard():
 
         if slot_end > now:
             upcoming_examinations.append(
-                get_booking_data(booking)
+                booking_data[booking.id]
             )
-
-    # Booking history.
-    history = (
-        BookingHistory.query
-        .filter_by(student_id=student_id)
-        .order_by(BookingHistory.changed_at.desc())
-        .all()
-    )
 
     # Active examination slots for Exam Place.
     exam_place = []
@@ -366,9 +358,7 @@ def dashboard():
         )
 
         if slot_start <= now < slot_end:
-            item = get_booking_data(booking)
-            item["meeting_link"] = slot.meeting_link
-            exam_place.append(item)
+            exam_place.append({**booking_data[booking.id], "meeting_link": slot.meeting_link})
 
 
 
@@ -408,7 +398,7 @@ def dashboard():
 
         "upcoming_examinations": upcoming_examinations,
 
-        "bookings": booking_data,
+        "bookings": list(booking_data.values()),
 
         "exam_place": exam_place,
 
@@ -836,6 +826,25 @@ def update_profile():
 
 
 # Backend things 
+
+
+@student_bp.route("/export-history", methods=["GET"])
+@role_required("Student")
+def download_current_history():
+    student = db.session.get(User, get_student_id())
+    if not student.student_profile:
+        return jsonify(message="Student profile not found"), 404
+
+    csv_file = StringIO(newline="")
+    write_student_history_csv(student, csv_file)
+    response = send_file(
+        BytesIO(csv_file.getvalue().encode("utf-8-sig")),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="examination_history.csv"
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @student_bp.route("/export-history", methods=["POST"])

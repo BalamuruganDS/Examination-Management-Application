@@ -1,5 +1,3 @@
-from dotenv import load_dotenv
-load_dotenv()
 from celery import Celery
 from app import app as flask_app
 from celery.schedules import crontab

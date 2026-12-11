@@ -2,11 +2,16 @@
 import json
 import os
 import redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 
 redis_client = redis.Redis.from_url(
     os.getenv("REDIS_URL", "redis://localhost:6379/1"),
-    decode_responses=True
+    decode_responses=True,
+    socket_connect_timeout=0.25,
+    socket_timeout=0.25,
+    retry=Retry(NoBackoff(), 0)
 )
 
 

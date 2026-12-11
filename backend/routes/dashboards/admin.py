@@ -1,6 +1,7 @@
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload, selectinload
 from flask_jwt_extended import get_jwt_identity
 from extensions import db
 from models import (
@@ -131,7 +132,13 @@ def get_dashboard_overview():
     booking_period_examinations = []
     pending_evaluations = []
 
-    examinations = Examination.query.all()
+    examinations = Examination.query.options(
+        joinedload(Examination.schedule),
+        joinedload(Examination.course),
+        selectinload(Examination.slots)
+        .selectinload(ExaminationSlot.bookings)
+        .joinedload(Booking.evaluation)
+    ).all()
 
     for exam in examinations:
 
@@ -771,6 +778,23 @@ def get_student(student_id):
         }
     }), 200
 
+@admin_bp.route("/students/<int:student_id>/status", methods=["PUT"])
+@role_required("Admin")
+def update_student_status(student_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("is_active"), bool):
+        return jsonify(message="is_active must be true or false"), 400
+
+    student = (User.query.join(Role)
+               .filter(User.id == student_id, Role.name == "Student").first())
+    if student is None:
+        return jsonify(message="Student not found"), 404
+
+    student.is_active = data["is_active"]
+    db.session.commit()
+    return jsonify(is_active=student.is_active)
+
+
 # Examiner Things starts here 
 
 # List of peoples
@@ -1187,7 +1211,12 @@ def get_examinations():
     if cached_data is not None:
         return jsonify(cached_data), 200
 
-    examinations = Examination.query.order_by(
+    examinations = Examination.query.options(
+        joinedload(Examination.course),
+        joinedload(Examination.schedule),
+        selectinload(Examination.examiner_assignments).joinedload(ExaminationExaminer.examiner),
+        selectinload(Examination.rubrics)
+    ).order_by(
         Examination.id.desc()
     ).all()
 

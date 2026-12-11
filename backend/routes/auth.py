@@ -1,17 +1,25 @@
-
+from time import time
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
+    get_jwt,
     jwt_required,
     get_jwt_identity
 )
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from extensions import db
+from extensions import db, jwt
 import models
 
 
 auth_bp = Blueprint("auth", __name__)
+
+
+@jwt.token_in_blocklist_loader
+def is_token_revoked(_jwt_header, jwt_payload):
+    return db.session.get(models.RevokedToken, jwt_payload["jti"]) is not None
 
 
 # LOGIN
@@ -82,8 +90,19 @@ def current_user():
 
 # LOGOUT
 @auth_bp.route("/api/logout", methods=["POST"])
-@jwt_required()
+@jwt_required(skip_revocation_check=True)
 def logout():
+    token = get_jwt()
+    insert = postgres_insert if db.engine.name == "postgresql" else sqlite_insert
+    db.session.query(models.RevokedToken).filter(
+        models.RevokedToken.expires_at < int(time())
+    ).delete()
+    db.session.execute(
+        insert(models.RevokedToken)
+        .values(jti=token["jti"], expires_at=token["exp"])
+        .on_conflict_do_nothing(index_elements=["jti"])
+    )
+    db.session.commit()
 
     return jsonify({
         "message": "Logged out successfully"

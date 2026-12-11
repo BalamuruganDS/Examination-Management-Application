@@ -56,6 +56,56 @@ body {
     box-shadow: 0 0 0 0.2rem rgba(114, 56, 61, 0.15);
 }
 
+/* ===== DASHBOARD NAVIGATION ===== */
+
+.admin-layout > .sidebar,
+.examiner-layout > .examiner-sidebar,
+.student-layout > .student-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100dvh;
+    overflow-y: auto;
+    z-index: 1020;
+}
+
+@media (max-width: 768px) {
+    .admin-layout > .sidebar,
+    .examiner-layout > .examiner-sidebar,
+    .student-layout > .student-sidebar {
+        height: auto;
+        max-height: 50dvh;
+    }
+}
+
+/* ===== DASHBOARD TABLES ===== */
+
+:is(.admin-layout, .examiner-layout, .student-layout) .table {
+    --bs-table-bg: var(--background);
+    --bs-table-color: var(--secondary);
+    --bs-table-border-color: var(--border);
+    --bs-table-hover-bg: color-mix(in srgb, var(--background) 65%, var(--border));
+    --bs-table-hover-color: var(--secondary);
+    margin-bottom: 0;
+}
+
+:is(.admin-layout, .examiner-layout, .student-layout) .table > :not(caption) > * > * {
+    padding: 0.75rem 0.875rem;
+    vertical-align: middle;
+}
+
+:is(.admin-layout, .examiner-layout, .student-layout) .table thead th {
+    --bs-table-bg: var(--border);
+    white-space: nowrap;
+}
+
+.admin-welcome-toast {
+    --bs-toast-bg: var(--background);
+    --bs-toast-color: var(--secondary);
+    --bs-toast-border-color: var(--border);
+    border-inline-start: 4px solid var(--primary);
+}
+
 /* ===== LINKS ===== */
 
 a {

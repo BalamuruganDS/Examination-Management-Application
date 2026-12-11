@@ -42,7 +42,7 @@ The system features role-based access control, asynchronous background reporting
 | ---------- | -------------------------------------------------------------- |
 | Backend    | Python, Flask, Flask-SQLAlchemy, Flask-JWT-Extended, Flask-CORS |
 | Frontend   | Vue 3, Vite, Bootstrap 5                                       |
-| Database   | SQLite (SQLAlchemy ORM)                                        |
+| Database   | SQLite or PostgreSQL (SQLAlchemy ORM)                          |
 | Async jobs | Celery, Celery Beat, Redis (Memurai on Windows)                |
 | Reports    | ReportLab (PDF), CSV                                           |
 | Email      | SMTP                                                           |
@@ -80,7 +80,7 @@ Examination-Management-Application/
 
 ## Database
 
-SQLite database file: `backend/examination.db` (created by `seed.py`).
+SQLite defaults to `backend/examination.db`. Set `DATABASE_URL` to use a PostgreSQL database.
 
 | Table                   | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
@@ -187,6 +187,7 @@ The full app needs **five processes**: Redis/Memurai, Flask backend, Vue fronten
 Make sure it is running before starting Celery:
 
 ```bash
+cd backend 
 memurai-cli ping      # Windows; expected output: PONG
 redis-cli ping        # Linux/macOS; expected output: PONG
 ```
@@ -246,6 +247,20 @@ MAIL_DEFAULT_SENDER=your-email@example.com
 If `SECRET_KEY` / `JWT_SECRET_KEY` are not set, insecure development defaults are used. Always set your own values outside local development.
 
 ---
+
+## PostgreSQL Setup
+
+Create an empty PostgreSQL database and a role with permission to create tables in its schema. Add the connection URL to `backend/.env` and replace the sample credentials and database name.
+
+```env
+DATABASE_URL=postgresql+psycopg://emp_user:your-password@localhost:5432/examination
+```
+
+URL-encode any reserved characters in the username or password. Hosted database URLs starting with `postgres://` or `postgresql://` also work. Keep any SSL options supplied by the host in the URL.
+
+Install the backend requirements, run `python seed.py` from `backend` on a fresh database to create the roles and development admin, then restart Flask and the Celery processes. Both use the same database setting.
+
+Switching the URL leaves existing SQLite data in `backend/examination.db`. To retain existing accounts, bookings, and results on PostgreSQL, migrate the data before seeding the destination.
 
 ## Default Admin Account
 

@@ -1,0 +1,6 @@
+﻿Student ID,Examination Name,Course,Examination Date,Examiner,Marks Obtained,Booking Status
+CS202,Viva 2,MAD 2 project,06-12-2026,Examiner 8,,Booked
+CS202,Viva 2,MAD 2 project,06-12-2026,Examiner 8,,Cancelled
+CS202,Viva 1,MAD 2,18-11-2026,Examiner 1,20.0,Attended
+CS202,Booking test,DBMS,18-11-2026,Eaminer 6,,Cancelled
+CS202,Remainder mail check,DBMS,18-11-2026,Examiner 5,,Cancelled

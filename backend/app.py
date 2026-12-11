@@ -1,17 +1,22 @@
 
 import os
-from flask import Flask, jsonify, request
-from flask_cors import CORS
-from werkzeug.security import generate_password_hash
-
 from datetime import timedelta
+
+from dotenv import load_dotenv
+from flask import Flask, jsonify
+from flask_cors import CORS
+from sqlalchemy.engine import make_url
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
 from extensions import db, jwt
 import models
 from routes.auth import auth_bp
+from routes.announcements import announcements_bp
 from routes.dashboards.admin import admin_bp
 from routes.dashboards.examiner import examiner_bp
 from routes.dashboards.student import student_bp
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 
@@ -21,9 +26,12 @@ def create_app():
 
     database_path = os.path.join(BASE_DIR, "examination.db")
 
-    app.config["SQLALCHEMY_DATABASE_URI"] = (
-        "sqlite:///" + database_path.replace("\\", "/")
+    database_url = make_url(
+        os.environ.get("DATABASE_URL") or "sqlite:///" + database_path.replace("\\", "/")
     )
+    if database_url.drivername in ("postgres", "postgresql"):
+        database_url = database_url.set(drivername="postgresql+psycopg")
+    app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
     app.config["SECRET_KEY"] = os.environ.get(
@@ -43,6 +51,19 @@ def create_app():
     db.init_app(app)
     jwt.init_app(app)
 
+    with app.app_context():
+        if db.engine.name == "postgresql":
+            db.create_all()
+        else:
+            db.metadata.create_all(
+                db.engine,
+                tables=[
+                    models.RevokedToken.__table__,
+                    models.Announcement.__table__,
+                    models.AnnouncementTemplate.__table__
+                ]
+            )
+
     CORS(
         app,
         origins=[
@@ -54,6 +75,7 @@ def create_app():
 
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(announcements_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(examiner_bp)
     app.register_blueprint(student_bp)

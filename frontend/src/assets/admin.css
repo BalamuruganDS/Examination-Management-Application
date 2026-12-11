@@ -385,26 +385,6 @@
     padding: 24px;
 }
 
-.examination-table {
-    --bs-table-bg: #F3ECE4;
-    --bs-table-color: #322D29;
-    --bs-table-hover-bg: #E9DDD2;
-    margin-bottom: 0;
-    border-color: #D1C7BD;
-}
-
-.examination-table thead th {
-    background: #D1C7BD;
-    color: #322D29;
-    white-space: nowrap;
-    padding: 14px;
-}
-
-.examination-table tbody td {
-    padding: 14px;
-    vertical-align: middle;
-}
-
 .btn-edit {
     background: #72383D;
     border-color: #72383D;
@@ -1152,18 +1132,6 @@
     margin-bottom: 14px;
 }
 
-.evaluation-modal .table {
-    --bs-table-bg: #F1E8DF;
-    --bs-table-color: #322D29;
-    --bs-table-border-color: #D1C7BD;
-    margin-bottom: 0;
-}
-
-.evaluation-modal .table thead th {
-    background: #D1C7BD;
-    color: #322D29;
-}
-
 .evaluation-remarks p {
     color: #74665D;
     margin-bottom: 0;
@@ -1203,16 +1171,6 @@
     background: #FAF7F2;
     border-color: #72383D;
     box-shadow: 0 0 0 0.15rem rgba(114, 56, 61, 0.15);
-}
-
-.admin-students-table thead th {
-    background: #D1C7BD;
-    color: #322D29;
-    white-space: nowrap;
-}
-
-.admin-students-table tbody td {
-    vertical-align: middle;
 }
 
 .student-profile-overlay {
